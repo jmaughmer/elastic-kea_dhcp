@@ -22,18 +22,24 @@ KIBANA_URL="${KIBANA_URL-http://localhost:5601}"
 FLEET=false
 [[ "${1:-}" == "--fleet" ]] && FLEET=true
 
-auth=()
+# The credentials go to curl in a private config file, not on its command
+# line, where every local user could read them in ps.
+CURL_CONFIG="$(mktemp)"
+trap 'rm -f "${CURL_CONFIG}"' EXIT
+chmod 600 "${CURL_CONFIG}"
 if [[ -n "${ES_API_KEY:-}" ]]; then
-  auth=(-H "Authorization: ApiKey ${ES_API_KEY}")
+  printf 'header = "Authorization: ApiKey %s"\n' \
+    "$(printf '%s' "${ES_API_KEY}" | sed 's/[\\"]/\\&/g')" > "${CURL_CONFIG}"
 elif [[ -n "${ES_USER:-}" ]]; then
-  auth=(-u "${ES_USER}:${ES_PASS:-}")
+  printf 'user = "%s"\n' \
+    "$(printf '%s' "${ES_USER}:${ES_PASS:-}" | sed 's/[\\"]/\\&/g')" > "${CURL_CONFIG}"
 fi
 
 call() {
   local method=$1 url=$2 file=$3
   shift 3
   local out
-  out=$(curl -sS --fail-with-body "${auth[@]}" -X "$method" "$url" "$@" --data-binary "@$file") || {
+  out=$(curl -sS --fail-with-body -K "${CURL_CONFIG}" -X "$method" "$url" "$@" --data-binary "@$file") || {
     echo "FAILED: $method $url" >&2
     echo "$out" >&2
     exit 1
@@ -59,7 +65,7 @@ fi
 if [[ -n "$KIBANA_URL" ]]; then
   space_path=""
   [[ -n "${KIBANA_SPACE:-}" ]] && space_path="/s/${KIBANA_SPACE}"
-  out=$(curl -sS --fail-with-body "${auth[@]}" -X POST \
+  out=$(curl -sS --fail-with-body -K "${CURL_CONFIG}" -X POST \
     "$KIBANA_URL$space_path/api/saved_objects/_import?overwrite=true" \
     -H 'kbn-xsrf: true' -F file=@kibana/kea-dhcp-dashboard.ndjson) || {
     echo "FAILED: Kibana import" >&2
