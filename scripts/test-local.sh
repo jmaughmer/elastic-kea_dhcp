@@ -61,7 +61,7 @@ trap cleanup EXIT
 wait_for() {
   local what=$1 check=$2 tries=$3
   for _ in $(seq "$tries"); do
-    if eval "$check" >/dev/null 2>&1; then
+    if "$check" >/dev/null 2>&1; then
       echo "ok: $what is up"
       return 0
     fi
@@ -70,6 +70,10 @@ wait_for() {
   echo "FAILED: $what did not come up" >&2
   exit 1
 }
+
+# Health checks, called by name from wait_for (no eval on string-built commands).
+es_up() { curl -fs "${ES_URL}/_cluster/health?wait_for_status=yellow&timeout=5s"; }
+kibana_up() { curl -fs "${KIBANA_URL}/api/status" | grep -q '"level":"available"'; }
 
 step() { printf '\n== %s\n' "$*"; }
 
@@ -93,7 +97,7 @@ if $KIBANA; then
     -e ELASTICSEARCH_HOSTS="http://${ES_NAME}:9200" \
     "$KIBANA_IMAGE" >/dev/null
 fi
-wait_for Elasticsearch "curl -fs '${ES_URL}/_cluster/health?wait_for_status=yellow&timeout=5s'" 60
+wait_for Elasticsearch es_up 60
 
 step "Pipeline tests"
 ES_URL="$ES_URL" KIBANA_URL="" ./scripts/install.sh
@@ -104,7 +108,7 @@ ES_URL="$ES_URL" python3 tests/check_devtools.py
 
 if $KIBANA; then
   step "Dashboard import (Kibana ${STACK_VERSION})"
-  wait_for Kibana "curl -fs '${KIBANA_URL}/api/status' | grep -q '\"level\":\"available\"'" 72
+  wait_for Kibana kibana_up 72
   ES_URL="$ES_URL" KIBANA_URL="$KIBANA_URL" ./scripts/install.sh
   ES_URL="$ES_URL" python3 scripts/demo_data.py --hours 24
   KIBANA_URL="$KIBANA_URL" python3 tests/check_kibana.py
