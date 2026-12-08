@@ -29,13 +29,13 @@ Fleet does not create an index template for the dataset name a custom logs integ
 
 The mappings live in `logs-kea.dhcp@custom`. If you already keep something in a component template with that name, merge it with the mappings from this file first, because the `PUT` replaces it.
 
-An index template only applies to backing indices created after it exists. If the integration already ran and created `logs-kea.dhcp-default` before you pasted the file, roll it over once the file is in, or the first backing index keeps its bare mappings and no default pipeline:
+An index template only applies to backing indices created after it exists, and a data stream's mappings cannot be changed once documents are in. If the integration already ran and created `logs-kea.dhcp-default` before you pasted the file, its backing index already mapped `message` and `@timestamp` with dynamic types the template disagrees with, and Elasticsearch rejects a new backing index that conflicts with the mappings already in the stream — a rollover cannot pick the template up. Delete the stream; the agents recreate it under the template with the next Kea event:
 
 ```
-POST logs-kea.dhcp-default/_rollover
+DELETE _data_stream/logs-kea.dhcp-default
 ```
 
-Use your namespace in place of `default`. With only test data in it, deleting the data stream (`DELETE _data_stream/logs-kea.dhcp-default`) works too.
+Use your namespace in place of `default`. If the stream holds documents you need, reindex them into a new stream first.
 
 ## 2. Custom Logs integration (Fleet)
 
@@ -132,17 +132,17 @@ This adds:
 
 ## Troubleshooting
 
-**Fields like `kea.lease.address` show as text, or the dashboard panels are empty even though Discover has data.**
-The data stream was created before the mappings existed. Start a new backing index so the mappings apply:
+**Fields like `kea.lease.address` show as text, the dashboard panels are empty even though Discover has data, or Lens reports that `@timestamp` cannot be used for filtering.**
+The data stream was created before the mappings existed, so its backing index mapped the fields dynamically with types the mappings disagree with — `@timestamp` as `text` instead of `date`, which is also why Lens cannot time-filter on it. A data stream's mappings cannot be changed, and Elasticsearch rejects a new backing index that conflicts with the ones already in the stream, so a rollover cannot apply the mappings to an existing stream. Delete it and let the agents recreate it under the template:
 
 ```
-POST logs-kea.dhcp-default/_rollover
+DELETE _data_stream/logs-kea.dhcp-default
 ```
 
-Use your namespace in place of `default`. Older documents keep their old mappings.
+Use your namespace in place of `default`. Documents in a deleted stream are gone; reindex them first if you need them.
 
 **Documents have `message` but no `event.code` or `log.level`.**
-The events aren't going through the pipeline. Check that `GET _index_template/logs-kea.dhcp` exists and composes `logs-kea.dhcp@custom` with `index.default_pipeline: logs-kea.dhcp` — it is request 3 of `install-fleet.txt`. If the data stream was created before the template was installed, roll it over; the default pipeline only reaches backing indices created afterwards. To parse events immediately on the old backing index too, set `logs-kea.dhcp` in the integration's **Ingest pipeline** field (Custom Logs (Filestream) only).
+The events aren't going through the pipeline. Check that `GET _index_template/logs-kea.dhcp` exists and composes `logs-kea.dhcp@custom` with `index.default_pipeline: logs-kea.dhcp` — it is request 3 of `install-fleet.txt`. If the data stream was created before the template was installed, replace it as described in the item above: the default pipeline only reaches backing indices created under the template. To parse events immediately on the current backing index, set `logs-kea.dhcp` in the integration's **Ingest pipeline** field (Custom Logs (Filestream) only).
 
 **Times are off by a few hours.**
 `add_locale` is missing from the integration's processors, so the pipeline treated Kea's local time as UTC.
@@ -155,8 +155,8 @@ A child logger such as `kea-dhcp4.leases` writes to its own file, and the integr
 
 ## Upgrading
 
-When this repository changes the pipeline or mappings, paste the updated `install-fleet.txt` into Dev Tools again and send it. To pick up mapping changes, roll the data stream over as shown above. Re-import the dashboard NDJSON the same way, with overwrite on.
+When this repository changes the pipeline or mappings, paste the updated `install-fleet.txt` into Dev Tools again and send it. Added mappings reach the data stream at its next rollover; a change that introduces a type conflict needs the stream replaced instead (Troubleshooting above). Re-import the dashboard NDJSON the same way, with overwrite on.
 
 From pipeline 1.0.0 to 1.1.0, also change the integration's log file paths to the single `/var/log/kea/kea-*.log*` path, and add the exclusions from step 2.
 
-The Dev Tools file now also installs the `logs-kea.dhcp` index template. Fleet does not create an index template for a custom dataset's name, so clusters that installed an older revision of the file have neither the template's mappings nor its `default_pipeline` on the data stream: paste the new file, then roll the data stream over (Troubleshooting above).
+The Dev Tools file now also installs the `logs-kea.dhcp` index template. Fleet does not create an index template for a custom dataset's name, so clusters that installed an older revision of the file have neither the template's mappings nor its `default_pipeline` on the data stream: paste the new file, then delete the data stream and let the agents recreate it (Troubleshooting above).
