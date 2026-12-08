@@ -19,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PIPELINE_SRC = ROOT / "elasticsearch/ingest_pipeline/logs-kea.dhcp.yml"
 PIPELINE_JSON = PIPELINE_SRC.with_suffix(".json")
 MAPPINGS = ROOT / "elasticsearch/index_template/logs-kea.dhcp@package.json"
+TEMPLATE = ROOT / "elasticsearch/index_template/logs-kea.dhcp.json"
 CONSOLE = ROOT / "elasticsearch/dev_tools/install-fleet.txt"
 
 SAMPLE = (
@@ -39,20 +40,30 @@ CONSOLE_HEADER = """\
 """
 
 
-def console(pipeline, mappings):
+def console(pipeline, mappings, template):
     parts = [
         CONSOLE_HEADER,
         "# 1. Ingest pipeline that parses Kea log lines.\n",
         "PUT _ingest/pipeline/logs-kea.dhcp\n",
         json.dumps(pipeline, indent=2),
         "\n\n",
-        "# 2. Field mappings. Fleet's logs-kea.dhcp index template includes the\n"
-        "#    logs-kea.dhcp@custom component template, so the mappings go there.\n"
-        "#    This replaces any existing logs-kea.dhcp@custom component template.\n",
+        "# 2. Field mappings. They live in the logs-kea.dhcp@custom component\n"
+        "#    template, which the index template in request 3 composes into the\n"
+        "#    logs-kea.dhcp-* data stream. This replaces any existing\n"
+        "#    logs-kea.dhcp@custom component template.\n",
         "PUT _component_template/logs-kea.dhcp@custom\n",
         json.dumps(mappings, indent=2),
         "\n\n",
-        "# 3. Check: parse a sample line. The response should show\n"
+        "# 3. Index template. Fleet does not create an index template for the\n"
+        "#    dataset name a custom logs integration uses (checked on 8.19.26),\n"
+        "#    so install this one: it applies the mappings above and sets\n"
+        "#    index.default_pipeline, which is what routes every event through\n"
+        "#    the pipeline. The integration's own Ingest Pipeline setting is\n"
+        "#    optional on top of it.\n",
+        "PUT _index_template/logs-kea.dhcp\n",
+        json.dumps(template, indent=2),
+        "\n\n",
+        "# 4. Check: parse a sample line. The response should show\n"
         '#    "event.action": "lease-allocated" and "client.ip": "192.0.2.10".\n',
         "POST _ingest/pipeline/logs-kea.dhcp/_simulate\n",
         json.dumps({"docs": [{"_source": {"message": SAMPLE}}]}, indent=2),
@@ -64,9 +75,10 @@ def console(pipeline, mappings):
 def main():
     pipeline = yaml.safe_load(PIPELINE_SRC.read_text())
     mappings = json.loads(MAPPINGS.read_text())
+    template = json.loads(TEMPLATE.read_text())
     outputs = {
         PIPELINE_JSON: json.dumps(pipeline, indent=2) + "\n",
-        CONSOLE: console(pipeline, mappings),
+        CONSOLE: console(pipeline, mappings, template),
     }
     check = "--check" in sys.argv
     stale = []

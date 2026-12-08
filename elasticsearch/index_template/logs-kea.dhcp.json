@@ -9,7 +9,7 @@
     "logs-kea.dhcp@package",
     "logs-kea.dhcp@custom"
   ],
-  "ignore_missing_component_templates": ["ecs@mappings", "logs-kea.dhcp@custom"],
+  "ignore_missing_component_templates": ["ecs@mappings", "logs-kea.dhcp@custom", "logs-kea.dhcp@package"],
   "template": {
     "settings": {
       "index": {

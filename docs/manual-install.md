@@ -4,33 +4,38 @@ This guide installs everything from the Kibana UI, with no scripts. Elastic Agen
 
 You will:
 
-1. Create the ingest pipeline and field mappings in **Dev Tools**.
+1. Create the ingest pipeline, field mappings and index template in **Dev Tools**.
 2. Add the **Custom Logs** integration to the agent policy of your Kea servers.
 3. Import the dashboard in **Saved Objects**.
 
 Requirements: Elasticsearch and Kibana 8.12 or newer, Fleet set up, and Elastic Agent enrolled on each Kea server. Kea must use its default log layout, file output in `/var/log/kea/` (see [Log format](../README.md#log-format)).
 
-## 1. Pipeline and mappings (Dev Tools)
+## 1. Pipeline, mappings and index template (Dev Tools)
 
 1. Open [`elasticsearch/dev_tools/install-fleet.txt`](../elasticsearch/dev_tools/install-fleet.txt) and copy the whole file.
 2. In Kibana, go to **Management > Dev Tools > Console**.
 3. Clear the editor, paste, select everything (Ctrl+A, or Cmd+A on macOS) and press **Ctrl+Enter** (Cmd+Enter) to send all requests.
 
-The file sends three requests:
+The file sends four requests:
 
 | Request | What it does | Expected response |
 | --- | --- | --- |
 | `PUT _ingest/pipeline/logs-kea.dhcp` | Creates the pipeline that parses Kea log lines | `"acknowledged": true` |
-| `PUT _component_template/logs-kea.dhcp@custom` | Adds the field mappings to the template Fleet creates for the integration | `"acknowledged": true` |
+| `PUT _component_template/logs-kea.dhcp@custom` | Creates the field mappings | `"acknowledged": true` |
+| `PUT _index_template/logs-kea.dhcp` | Composes the mappings into the `logs-kea.dhcp-*` data stream and sets it to run the pipeline by default | `"acknowledged": true` |
 | `POST _ingest/pipeline/logs-kea.dhcp/_simulate` | Parses one sample line as a check | A document with `"action": "lease-allocated"` and `"ip": "192.0.2.10"` |
 
-`logs-kea.dhcp@custom` is the hook Fleet leaves for your own mappings. If you already keep something in a component template with that name, merge it with the mappings from this file first, because the `PUT` replaces it.
+Fleet does not create an index template for the dataset name a custom logs integration uses, and it does not pick up the `logs-kea.dhcp@custom` component template on its own (checked on 8.19.26: the data stream the integration creates has neither the mappings nor a pipeline). The index template in the file does that wiring: it composes the mappings and sets `index.default_pipeline`, so every event in the data stream goes through the pipeline. It is the same template `scripts/install.sh` installs for the Filebeat flow.
 
-Don't also install this repository's `logs-kea.dhcp` index template (`scripts/install.sh` without `--fleet`). With Fleet, the integration owns that template. If you installed it earlier, remove it before you add the integration:
+The mappings live in `logs-kea.dhcp@custom`. If you already keep something in a component template with that name, merge it with the mappings from this file first, because the `PUT` replaces it.
+
+An index template only applies to backing indices created after it exists. If the integration already ran and created `logs-kea.dhcp-default` before you pasted the file, roll it over once the file is in, or the first backing index keeps its bare mappings and no default pipeline:
 
 ```
-DELETE _index_template/logs-kea.dhcp
+POST logs-kea.dhcp-default/_rollover
 ```
+
+Use your namespace in place of `default`. With only test data in it, deleting the data stream (`DELETE _data_stream/logs-kea.dhcp-default`) works too.
 
 ## 2. Custom Logs integration (Fleet)
 
@@ -64,11 +69,7 @@ This name must be exact. It makes the integration write to the `logs-kea.dhcp-<n
 
 **Namespace:** leave it as `default`, or use your own. The dashboard reads every namespace.
 
-**Ingest pipeline.** Without it the logs arrive unparsed. If your version of the integration has an **Ingest pipeline** field under *Advanced options*, enter `logs-kea.dhcp` there. Otherwise add this line to the **Custom configurations** box:
-
-```yaml
-pipeline: logs-kea.dhcp
-```
+**Ingest pipeline.** Optional. The index template from step 1 already sets the data stream's `default_pipeline` to `logs-kea.dhcp`, which is what routes events through the pipeline once a backing index is created under it. If your version of the integration has an **Ingest pipeline** field, entering `logs-kea.dhcp` there parses events right away, including on a backing index created before the template was installed; a `default_pipeline` only reaches backing indices created after it. Leave the field empty otherwise.
 
 **Parsers.** In debug mode, Kea writes packet dumps over several lines. Every Kea event starts with its timestamp, so this rule joins the extra lines onto the event they belong to:
 
@@ -92,10 +93,9 @@ Again, if your version has no **Processors** box, put it in **Custom configurati
 
 ### Older "Custom Logs" integration
 
-Use the same path, dataset name and namespace. The pipeline, exclusions, multiline and processor settings all go in **Custom configurations**:
+Use the same path, dataset name and namespace. It has no Ingest pipeline field and needs none: the index template's `default_pipeline` routes the events through `logs-kea.dhcp`. The exclusions, multiline and processor settings go in **Custom configurations**:
 
 ```yaml
-pipeline: logs-kea.dhcp
 exclude_files: ['\.gz$', '\.lock$']
 multiline.type: pattern
 multiline.pattern: '^\d{4}-\d{2}-\d{2} '
@@ -104,6 +104,8 @@ multiline.match: after
 processors:
   - add_locale: ~
 ```
+
+If you followed an older revision of this guide and its block contains `pipeline: logs-kea.dhcp`, you can drop that line.
 
 ### File permissions
 
@@ -140,7 +142,7 @@ POST logs-kea.dhcp-default/_rollover
 Use your namespace in place of `default`. Older documents keep their old mappings.
 
 **Documents have `message` but no `event.code` or `log.level`.**
-The integration isn't sending events through the pipeline. Check the `pipeline: logs-kea.dhcp` setting from step 2.
+The events aren't going through the pipeline. Check that `GET _index_template/logs-kea.dhcp` exists and composes `logs-kea.dhcp@custom` with `index.default_pipeline: logs-kea.dhcp` — it is request 3 of `install-fleet.txt`. If the data stream was created before the template was installed, roll it over; the default pipeline only reaches backing indices created afterwards. To parse events immediately on the old backing index too, set `logs-kea.dhcp` in the integration's **Ingest pipeline** field (Custom Logs (Filestream) only).
 
 **Times are off by a few hours.**
 `add_locale` is missing from the integration's processors, so the pipeline treated Kea's local time as UTC.
@@ -156,3 +158,5 @@ A child logger such as `kea-dhcp4.leases` writes to its own file, and the integr
 When this repository changes the pipeline or mappings, paste the updated `install-fleet.txt` into Dev Tools again and send it. To pick up mapping changes, roll the data stream over as shown above. Re-import the dashboard NDJSON the same way, with overwrite on.
 
 From pipeline 1.0.0 to 1.1.0, also change the integration's log file paths to the single `/var/log/kea/kea-*.log*` path, and add the exclusions from step 2.
+
+The Dev Tools file now also installs the `logs-kea.dhcp` index template. Fleet does not create an index template for a custom dataset's name, so clusters that installed an older revision of the file have neither the template's mappings nor its `default_pipeline` on the data stream: paste the new file, then roll the data stream over (Troubleshooting above).

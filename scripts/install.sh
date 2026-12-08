@@ -10,9 +10,13 @@
 #
 # Options:
 #   --fleet   For Elastic Agent: install the field mappings as the
-#             logs-kea.dhcp@custom component template, which Fleet's own
-#             logs-kea.dhcp template composes, and skip this repo's index
-#             template so it does not compete with Fleet's.
+#             logs-kea.dhcp@custom component template instead of
+#             logs-kea.dhcp@package. Fleet does not create an index
+#             template for the dataset name a custom logs integration
+#             uses (checked on 8.19.26), so this repo's index template
+#             is installed either way; it is what applies the mappings
+#             and index.default_pipeline to the logs-kea.dhcp-* data
+#             stream.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -58,9 +62,9 @@ if $FLEET; then
 else
   call PUT "$ES_URL/_component_template/logs-kea.dhcp@package" \
     elasticsearch/index_template/logs-kea.dhcp@package.json "${json[@]}"
-  call PUT "$ES_URL/_index_template/logs-kea.dhcp" \
-    elasticsearch/index_template/logs-kea.dhcp.json "${json[@]}"
 fi
+call PUT "$ES_URL/_index_template/logs-kea.dhcp" \
+  elasticsearch/index_template/logs-kea.dhcp.json "${json[@]}"
 
 if [[ -n "$KIBANA_URL" ]]; then
   space_path=""

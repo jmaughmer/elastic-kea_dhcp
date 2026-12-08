@@ -917,9 +917,10 @@ PUT _ingest/pipeline/logs-kea.dhcp
   ]
 }
 
-# 2. Field mappings. Fleet's logs-kea.dhcp index template includes the
-#    logs-kea.dhcp@custom component template, so the mappings go there.
-#    This replaces any existing logs-kea.dhcp@custom component template.
+# 2. Field mappings. They live in the logs-kea.dhcp@custom component
+#    template, which the index template in request 3 composes into the
+#    logs-kea.dhcp-* data stream. This replaces any existing
+#    logs-kea.dhcp@custom component template.
 PUT _component_template/logs-kea.dhcp@custom
 {
   "template": {
@@ -1295,7 +1296,61 @@ PUT _component_template/logs-kea.dhcp@custom
   }
 }
 
-# 3. Check: parse a sample line. The response should show
+# 3. Index template. Fleet does not create an index template for the
+#    dataset name a custom logs integration uses (checked on 8.19.26),
+#    so install this one: it applies the mappings above and sets
+#    index.default_pipeline, which is what routes every event through
+#    the pipeline. The integration's own Ingest Pipeline setting is
+#    optional on top of it.
+PUT _index_template/logs-kea.dhcp
+{
+  "index_patterns": [
+    "logs-kea.dhcp-*"
+  ],
+  "data_stream": {},
+  "priority": 200,
+  "composed_of": [
+    "logs@mappings",
+    "logs@settings",
+    "ecs@mappings",
+    "logs-kea.dhcp@package",
+    "logs-kea.dhcp@custom"
+  ],
+  "ignore_missing_component_templates": [
+    "ecs@mappings",
+    "logs-kea.dhcp@custom",
+    "logs-kea.dhcp@package"
+  ],
+  "template": {
+    "settings": {
+      "index": {
+        "default_pipeline": "logs-kea.dhcp"
+      }
+    },
+    "mappings": {
+      "properties": {
+        "data_stream": {
+          "properties": {
+            "type": {
+              "type": "constant_keyword",
+              "value": "logs"
+            },
+            "dataset": {
+              "type": "constant_keyword",
+              "value": "kea.dhcp"
+            }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Data stream template for Kea DHCP logs (logs-kea.dhcp-<namespace>)",
+    "project": "https://github.com/jmaughmer/elastic-kea_dhcp"
+  }
+}
+
+# 4. Check: parse a sample line. The response should show
 #    "event.action": "lease-allocated" and "client.ip": "192.0.2.10".
 POST _ingest/pipeline/logs-kea.dhcp/_simulate
 {

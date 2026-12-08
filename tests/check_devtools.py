@@ -4,10 +4,13 @@ the way Fleet's Custom Logs integration does.
 
 Usage: ES_URL=http://localhost:9200 tests/check_devtools.py
 
-Fleet writes to logs-<dataset>-<namespace> through its own index template,
-which includes the logs-kea.dhcp@custom component template, and the
-integration's `pipeline: logs-kea.dhcp` setting sends each document through
-the pipeline. This check builds the same arrangement under a scratch name.
+Fleet does not create an index template for the dataset name a custom logs
+integration uses (checked on 8.19.26), so install-fleet.txt installs this
+repo's logs-kea.dhcp index template: it composes the logs-kea.dhcp@custom
+mappings and sets index.default_pipeline. The check replays the console
+file, then indexes the samples into a scratch data stream the installed
+template matches, with a Fleet-style stand-in template on top, and verifies
+every sample parses and kea.lease.address maps as ip.
 """
 import json
 import os
@@ -48,7 +51,9 @@ def main():
                 sys.exit(f"FAIL simulate in console file returned {json.dumps(src)}")
         print(f"ok   {method} {path}")
 
-    # Stand-in for Fleet's own index template.
+    # Fleet-style stand-in template, on top of the repo's own index template
+    # the console file installed (its logs-kea.dhcp-* pattern matches this
+    # stream too). Higher priority, so its composition is applied first.
     es("PUT", f"/_index_template/{STREAM}", {
         "index_patterns": [STREAM],
         "data_stream": {},
