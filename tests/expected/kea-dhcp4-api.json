@@ -269,22 +269,31 @@
   },
   {
     "@timestamp": "2026-10-27T08:02:55.101Z",
+    "client": {
+      "hostname": "host21",
+      "mac": "AA-BB-CC-00-00-21"
+    },
     "ecs": {
       "version": "8.17.0"
     },
     "event": {
+      "action": "reservation-added",
       "category": [
-        "process"
+        "configuration"
       ],
       "code": "HOST_CMDS_RESERV_ADD_SUCCESS",
       "dataset": "kea.dhcp",
       "kind": "event",
       "module": "kea",
+      "outcome": "success",
       "type": [
-        "info"
+        "change"
       ]
     },
     "kea": {
+      "client": {
+        "hwaddr": "aa:bb:cc:00:00:21"
+      },
       "logger": {
         "component": "host-cmds-hooks"
       }

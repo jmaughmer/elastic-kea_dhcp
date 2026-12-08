@@ -58,6 +58,7 @@
         },
         "client": {
           "properties": {
+            "hostname": { "type": "keyword", "ignore_above": 1024 },
             "ip": { "type": "ip" },
             "mac": { "type": "keyword", "ignore_above": 1024 }
           }

@@ -17,6 +17,7 @@ OUT = ROOT / "kibana/kea-dhcp-dashboard.ndjson"
 DATA_VIEW_ID = "logs-kea.dhcp"
 DASHBOARD_ID = "kea-dhcp-overview"
 SEARCH_ID = "kea-dhcp-errors-warnings"
+CLIENT_SEARCH_ID = "kea-dhcp-clients"
 LAYER = "layer1"
 
 # Oldest migration versions whose document shape matches what this script
@@ -236,24 +237,30 @@ def lens(obj_id, title, description, spec, query=""):
 PANELS = [
     ("kea-dhcp-kpi-leases", "Leases allocated",
      "DHCP4_LEASE_ALLOC / DHCP6_LEASE_ALLOC / DHCP6_PD_LEASE_ALLOC events, including renewals.",
-     metric(count("Leases allocated", 'event.action : "lease-allocated"')), "", 0, 0, 8, 6),
+     metric(count("Leases allocated", 'event.action : "lease-allocated"')), "", 0, 0, 6, 6),
+    ("kea-dhcp-kpi-leases-v4", "IPv4 leases",
+     "DHCP4 lease allocations (network.type ipv4).",
+     metric(count("IPv4 leases", 'event.action : "lease-allocated" and network.type : "ipv4"')), "", 6, 0, 6, 6),
+    ("kea-dhcp-kpi-leases-v6", "IPv6 leases",
+     "DHCP6 lease allocations, including prefix delegations (network.type ipv6).",
+     metric(count("IPv6 leases", 'event.action : "lease-allocated" and network.type : "ipv6"')), "", 12, 0, 6, 6),
     ("kea-dhcp-kpi-clients", "Active clients",
      "Distinct client MAC addresses that were allocated or reused a lease.",
-     metric(unique_count("Active clients", "client.mac", 'event.action : ("lease-allocated" or "lease-reused")')), "", 8, 0, 8, 6),
+     metric(unique_count("Active clients", "client.mac", 'event.action : ("lease-allocated" or "lease-reused")')), "", 18, 0, 6, 6),
     ("kea-dhcp-kpi-releases", "Leases released",
      "Clients that released their lease (DHCPRELEASE / RELEASE).",
-     metric(count("Leases released", 'event.action : "lease-released"')), "", 16, 0, 8, 6),
+     metric(count("Leases released", 'event.action : "lease-released"')), "", 24, 0, 6, 6),
     ("kea-dhcp-kpi-declines", "Leases declined",
      "Addresses found already in use: a client's DHCPDECLINE / DECLINE, or Kea's ping check "
      "(DHCP4_SERVER_INITIATED_DECLINE). Usually an address conflict.",
-     metric(count("Leases declined", 'event.action : "lease-declined"')), "", 24, 0, 8, 6),
+     metric(count("Leases declined", 'event.action : "lease-declined"')), "", 30, 0, 6, 6),
     ("kea-dhcp-kpi-alloc-fail", "Allocation failures",
      "ALLOC_ENGINE_*_ALLOC_FAIL*: Kea had no address to give. Often a full pool or an unmatched client class.",
-     metric(count("Allocation failures", 'event.action : "allocation-failed"')), "", 32, 0, 8, 6),
+     metric(count("Allocation failures", 'event.action : "allocation-failed"')), "", 36, 0, 6, 6),
     ("kea-dhcp-kpi-problems", "Errors and warnings",
      "Log entries at WARN, ERROR or FATAL severity, without the multi-threading notices Kea logs at every "
      "start and reload (tag kea_expected_warning).",
-     metric(count("Errors and warnings", PROBLEM_LEVELS)), "", 40, 0, 8, 6),
+     metric(count("Errors and warnings", PROBLEM_LEVELS)), "", 42, 0, 6, 6),
 
     ("kea-dhcp-lease-activity", "Lease activity over time",
      "Lease lifecycle events by action.",
@@ -274,14 +281,18 @@ PANELS = [
      "", 24, 18, 24, 12),
 
     ("kea-dhcp-top-clients", "Top clients",
-     "Clients with the most lease allocations and renewals.",
+     "Clients with the most lease allocations and renewals. Kea's lease traffic carries no hostname, "
+     "so the Hostname column fills in from host reservation events (reservation-add over the control "
+     "API, e.g. the phpIPAM sync); clients without a logged reservation show none.",
      table({
          "c": terms("Client MAC", "client.mac", "n", size=20, other=False),
+         "h": last_value("Hostname", "client.hostname"),
          "n": count("Leases", 'event.action : ("lease-allocated" or "lease-reused")'),
          "a": unique_count("Addresses", "client.ip"),
          "t": last_seen(),
      }),
-     'event.action : ("lease-allocated" or "lease-reused" or "lease-released")', 0, 30, 24, 14),
+     'event.action : ("lease-allocated" or "lease-reused" or "lease-released" or "reservation-added")',
+     0, 30, 24, 14),
     ("kea-dhcp-top-codes", "Top Kea message IDs",
      "Most frequent Kea log message IDs, without HA heartbeats (one COMMAND_RECEIVED per server every "
      "heartbeat-delay). See the Kea messages manual for each ID.",
@@ -384,10 +395,37 @@ def saved_search():
     }
 
 
+def clients_saved_search():
+    source = {
+        "query": kql('event.action : ("lease-allocated" or "lease-reused" or "lease-released"'
+                     ' or "lease-offered" or "lease-declined" or "reservation-added")'),
+        "filter": [],
+        "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index",
+    }
+    return {
+        "type": "search",
+        "id": CLIENT_SEARCH_ID,
+        "attributes": {
+            "title": "Kea DHCP clients",
+            "description": "Lease and reservation events per client. Filter by MAC or hostname, "
+                           'e.g. client.mac : "08-00-2B-02-3F-4E" or client.hostname : "host21".',
+            "columns": ["host.name", "event.action", "client.mac", "client.hostname", "client.ip", "message"],
+            "sort": [["@timestamp", "desc"]],
+            "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps(source)},
+        },
+        "references": [{
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+            "type": "index-pattern",
+            "id": DATA_VIEW_ID,
+        }],
+    }
+
+
 def dashboard():
     panels, refs = [], []
     layout = [(p[0], "lens", p[5], p[6], p[7], p[8]) for p in PANELS]
     layout.append((SEARCH_ID, "search", 0, 80, 48, 15))
+    layout.append((CLIENT_SEARCH_ID, "search", 0, 95, 48, 12))
     for i, (obj_id, obj_type, x, y, w, h) in enumerate(layout, 1):
         idx = f"p{i}"
         panels.append({
@@ -404,7 +442,7 @@ def dashboard():
         "id": DASHBOARD_ID,
         "attributes": {
             "title": "[Kea DHCP] Overview",
-            "description": "Lease activity, allocation failures, address conflicts, HA, API access and configuration changes from ISC Kea DHCP logs.",
+            "description": "Lease activity by address family, allocation failures, address conflicts, HA, API access and configuration changes from ISC Kea DHCP logs.",
             "panelsJSON": json.dumps(panels),
             "optionsJSON": json.dumps({"useMargins": True, "syncColors": False, "syncCursor": True, "syncTooltips": False, "hidePanelTitles": False}),
             "timeRestore": True,
@@ -418,7 +456,7 @@ def dashboard():
 
 
 def main():
-    objects = [data_view(), saved_search()]
+    objects = [data_view(), saved_search(), clients_saved_search()]
     objects += [lens(p[0], p[1], p[2], p[3], p[4]) for p in PANELS]
     objects.append(dashboard())
     for o in objects:

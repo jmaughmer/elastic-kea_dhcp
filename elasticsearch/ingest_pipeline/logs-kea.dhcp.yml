@@ -141,6 +141,20 @@ processors:
       if: ctx.message instanceof String && ctx.message.contains('tid=0x')
       ignore_failure: true
 
+  # Host reservation command results, e.g.
+  #   HOST_CMDS_RESERV_ADD_SUCCESS reservation-add command success (parameters:
+  #   { "reservation": { "hostname": "host21", "hw-address": "aa:bb:cc:00:00:21", ... } })
+  # Kea's lease traffic carries no hostnames, so these are the only events
+  # that fill client.hostname. script_client turns the hwaddr into client.mac.
+  - grok:
+      tag: grok_reservation
+      field: message
+      patterns:
+        - '"hostname" *: *"%{DATA:client.hostname}", "hw-address" *: *"%{DATA:kea.client.hwaddr}"'
+        - '"hostname" *: *"%{DATA:client.hostname}", "duid" *: *"%{DATA:kea.client.duid}"'
+      if: ctx.event?.code instanceof String && ctx.event.code.contains('RESERV_ADD_SUCCESS')
+      ignore_failure: true
+
   # Lease details.
   - grok:
       tag: grok_lease
@@ -326,6 +340,7 @@ processors:
           # Control API.
           COMMAND_RECEIVED: [command-received, process, info, ""]
           COMMAND_HTTP_LISTENER_COMMAND_REJECTED: [api-command-rejected, network, denied, failure]
+          HOST_CMDS_RESERV_ADD_SUCCESS: [reservation-added, configuration, change, success]
           HTTP_CLIENT_REQUEST_AUTHORIZED: [api-auth-succeeded, authentication, start, success]
           HTTP_CLIENT_REQUEST_NOT_AUTHORIZED: [api-auth-failed, authentication, start, failure]
           HTTP_CLIENT_REQUEST_NO_AUTH_HEADER: [api-auth-failed, authentication, start, failure]

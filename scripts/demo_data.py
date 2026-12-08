@@ -23,6 +23,12 @@ def mac(i):
     return "00:16:3e:%02x:%02x:%02x" % ((i >> 16) & 0xFF, (i >> 8) & 0xFF, i & 0xFF)
 
 
+# A few clients the phpIPAM sync keeps reservations for, so the demo's Top
+# clients table has hostnames to show.
+RESERVED = [(mac(i), f"10.20.{i // 250}.{i % 250 + 2}", f"host{i}")
+            for i in (7, 42, 128, 256, 311, 377)]
+
+
 def v4_label(m, tid):
     return f"[hwtype=1 {m}], cid=[01:{m}], tid={tid:#x}"
 
@@ -49,6 +55,8 @@ def generate(hours):
         busy = 9 <= t.hour < 18
         t += dt.timedelta(seconds=rnd.expovariate(1 / (6 if busy else 25)))
         m, ip = rnd.choice(clients)
+        if rnd.random() < 0.12:
+            m, ip, _ = rnd.choice(RESERVED)
         tid = rnd.getrandbits(32)
         roll = rnd.random()
         if roll < 0.55:
@@ -152,6 +160,14 @@ def api_call(ts, host, pid, user, command):
     ]
 
 
+def reservation_add(ts, host, pid, rnd):
+    """The host-cmds hook's success line; the pipeline reads hostname and hw-address from it."""
+    m, ip, name = rnd.choice(RESERVED)
+    return (host, line(ts, "INFO", "kea-dhcp4.host-cmds-hooks", pid, "HOST_CMDS_RESERV_ADD_SUCCESS",
+                       f'reservation-add command success (parameters: {{ "reservation": {{ "hostname": "{name}", '
+                       f'"hw-address": "{m}", "ip-address": "{ip}", "subnet-id": 1 }} }})'))
+
+
 def scheduled(rnd, start, now):
     """HA, API and configuration events that follow a timetable rather than client traffic."""
     pids = dict(SERVERS)
@@ -174,6 +190,7 @@ def scheduled(rnd, start, now):
         out += api_call(t, "dhcp01", pids["dhcp01"], "phpipam", "reservation-get-page")
         if rnd.random() < 0.2:
             out += api_call(t + dt.timedelta(seconds=1), "dhcp01", pids["dhcp01"], "phpipam", "reservation-add")
+            out.append(reservation_add(t + dt.timedelta(seconds=1, milliseconds=3), "dhcp01", pids["dhcp01"], rnd))
         if rnd.random() < 0.15:
             out += api_call(t + dt.timedelta(minutes=4), "dhcp01", pids["dhcp01"], "phpipam", "config-get")
         t += dt.timedelta(minutes=15)
