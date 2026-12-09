@@ -5,6 +5,9 @@ Usage: scripts/build.py [--check]
 
 Writes:
   elasticsearch/ingest_pipeline/logs-kea.dhcp.json   pipeline JSON, from the YAML source
+  elasticsearch/index_template/logs-kea.dhcp-mapping-update.json
+      The mappings as a PUT _mapping body, to add new fields to data
+      streams that already exist.
   elasticsearch/dev_tools/install-fleet.txt          Kibana Dev Tools console requests
 
 --check exits non-zero when a committed file is out of date (scripts/test-local.sh runs it).
@@ -20,6 +23,7 @@ PIPELINE_SRC = ROOT / "elasticsearch/ingest_pipeline/logs-kea.dhcp.yml"
 PIPELINE_JSON = PIPELINE_SRC.with_suffix(".json")
 MAPPINGS = ROOT / "elasticsearch/index_template/logs-kea.dhcp@package.json"
 TEMPLATE = ROOT / "elasticsearch/index_template/logs-kea.dhcp.json"
+MAPPING_UPDATE = ROOT / "elasticsearch/index_template/logs-kea.dhcp-mapping-update.json"
 CONSOLE = ROOT / "elasticsearch/dev_tools/install-fleet.txt"
 
 SAMPLE = (
@@ -40,7 +44,7 @@ CONSOLE_HEADER = """\
 """
 
 
-def console(pipeline, mappings, template):
+def console(pipeline, mappings, template, mapping_update):
     parts = [
         CONSOLE_HEADER,
         "# 1. Ingest pipeline that parses Kea log lines.\n",
@@ -63,7 +67,18 @@ def console(pipeline, mappings, template):
         "PUT _index_template/logs-kea.dhcp\n",
         json.dumps(template, indent=2),
         "\n\n",
-        "# 4. Check: parse a sample line. The response should show\n"
+        "# 4. Add the fields to any existing logs-kea.dhcp-* data stream. A\n"
+        "#    stream's backing indices keep the mappings they were created with;\n"
+        "#    template changes reach them only at rollover. Without this request\n"
+        "#    a field this release adds (client.hostname, for example) is absent\n"
+        "#    from the mapping until the stream rolls over, and the dashboard\n"
+        "#    panels that use it report the field as not found. On a fresh\n"
+        "#    install there is no stream yet, and allow_no_indices makes this a\n"
+        "#    no-op instead of an error.\n",
+        "PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true\n",
+        json.dumps(mapping_update, indent=2),
+        "\n\n",
+        "# 5. Check: parse a sample line. The response should show\n"
         '#    "event.action": "lease-allocated" and "client.ip": "192.0.2.10".\n',
         "POST _ingest/pipeline/logs-kea.dhcp/_simulate\n",
         json.dumps({"docs": [{"_source": {"message": SAMPLE}}]}, indent=2),
@@ -76,9 +91,14 @@ def main():
     pipeline = yaml.safe_load(PIPELINE_SRC.read_text())
     mappings = json.loads(MAPPINGS.read_text())
     template = json.loads(TEMPLATE.read_text())
+    # PUT <stream>/_mapping takes a mappings body: the component template's
+    # mappings, minus the wrapper. dynamic_templates stays out of it; it only
+    # applies when an index is created.
+    mapping_update = {"properties": mappings["template"]["mappings"]["properties"]}
     outputs = {
         PIPELINE_JSON: json.dumps(pipeline, indent=2) + "\n",
-        CONSOLE: console(pipeline, mappings, template),
+        MAPPING_UPDATE: json.dumps(mapping_update, indent=2) + "\n",
+        CONSOLE: console(pipeline, mappings, template, mapping_update),
     }
     check = "--check" in sys.argv
     stale = []

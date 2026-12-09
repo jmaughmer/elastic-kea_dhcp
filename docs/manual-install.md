@@ -141,6 +141,9 @@ DELETE _data_stream/logs-kea.dhcp-default
 
 Use your namespace in place of `default`. Documents in a deleted stream are gone; reindex them first if you need them.
 
+**A dashboard panel reports that a field was not found, e.g. `client.hostname`.**
+Lens only knows the fields in the data view's field list, which comes from the mappings of the indices behind the data view. An index template's mappings reach a stream's existing backing indices only at rollover, so a field this repository adds is absent from the mapping — and from every panel — until then. Request 4 of `install-fleet.txt` (and the mapping update in `install.sh`) adds the current mappings to existing streams right away; re-run the install, then pick **Refresh** on the data view's management page (**Stack Management > Data Views > Kea DHCP logs**) — the browser caches field lists and updates them every few minutes on its own. For `client.hostname` specifically, values only appear once a `HOST_CMDS_RESERV_ADD_SUCCESS` event (a reservation-add over the control API) has been indexed.
+
 **Documents have `message` but no `event.code` or `log.level`.**
 The events aren't going through the pipeline. Check that `GET _index_template/logs-kea.dhcp` exists and composes `logs-kea.dhcp@custom` with `index.default_pipeline: logs-kea.dhcp` — it is request 3 of `install-fleet.txt`. If the data stream was created before the template was installed, replace it as described in the item above: the default pipeline only reaches backing indices created under the template. To parse events immediately on the current backing index, set `logs-kea.dhcp` in the integration's **Ingest pipeline** field (Custom Logs (Filestream) only).
 
@@ -155,7 +158,7 @@ A child logger such as `kea-dhcp4.leases` writes to its own file, and the integr
 
 ## Upgrading
 
-When this repository changes the pipeline or mappings, paste the updated `install-fleet.txt` into Dev Tools again and send it. Added mappings reach the data stream at its next rollover; a change that introduces a type conflict needs the stream replaced instead (Troubleshooting above). Re-import the dashboard NDJSON the same way, with overwrite on.
+When this repository changes the pipeline or mappings, paste the updated `install-fleet.txt` into Dev Tools again and send it. Request 4 adds newly introduced fields to the data stream's existing backing indices right away; without it, they would only arrive at the next rollover, and panels using them would report the field as not found until then (Troubleshooting above). A change that introduces a type conflict needs the stream replaced instead. Re-import the dashboard NDJSON the same way, with overwrite on.
 
 From pipeline 1.0.0 to 1.1.0, also change the integration's log file paths to the single `/var/log/kea/kea-*.log*` path, and add the exclusions from step 2.
 

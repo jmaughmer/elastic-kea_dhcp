@@ -66,6 +66,23 @@ fi
 call PUT "$ES_URL/_index_template/logs-kea.dhcp" \
   elasticsearch/index_template/logs-kea.dhcp.json "${json[@]}"
 
+# Template changes reach a data stream's existing backing indices only at
+# rollover. Add the current mappings to existing logs-kea.dhcp-* streams
+# now, so fields this release adds (client.hostname, for one) show up right
+# away. A fresh stack has no streams yet; that is not an error, and a field
+# already mapped differently cannot be changed, so failures warn, not fail.
+out=$(curl -sS -K "${CURL_CONFIG}" -X PUT \
+  "$ES_URL/logs-kea.dhcp-*/_mapping?allow_no_indices=true" \
+  "${json[@]}" \
+  --data-binary "@elasticsearch/index_template/logs-kea.dhcp-mapping-update.json") || out=
+if [[ "$out" == *'"acknowledged":true'* ]]; then
+  echo "ok: PUT logs-kea.dhcp-*/_mapping (existing streams)"
+else
+  echo "WARNING: the mapping update for existing logs-kea.dhcp-* streams did" >&2
+  echo "         not apply cleanly; new fields may stay missing until the next" >&2
+  echo "         rollover. Response: ${out:-<none>}" >&2
+fi
+
 if [[ -n "$KIBANA_URL" ]]; then
   space_path=""
   [[ -n "${KIBANA_SPACE:-}" ]] && space_path="/s/${KIBANA_SPACE}"
