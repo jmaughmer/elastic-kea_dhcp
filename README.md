@@ -143,7 +143,7 @@ Kea logs `DHCP4_RESERVATIONS_LOOKUP_FIRST_ENABLED`, `DHCP6_RESERVATIONS_LOOKUP_F
 
 **[Kea DHCP] Overview** (default range: last 24 hours) shows:
 
-- **Tiles:** leases allocated split into IPv4 and IPv6, active clients (distinct MACs), releases, declines (client or ping check), allocation failures, errors and warnings
+- **Tiles:** leases allocated split into IPv4 and IPv6, leases reused, active clients (distinct MACs), releases, declines (client or ping check), allocation failures, errors and warnings
 - **Lease activity over time** by action, and **log severity** share
 - **Allocation failures over time** by service (kea-dhcp4 / kea-dhcp6), which usually means a full pool or a client class with no matching pool
 - **Log volume by server**, useful for spotting one half of an HA pair going quiet

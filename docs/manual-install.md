@@ -120,7 +120,7 @@ Elastic Agent runs as root by default and can read `/var/log/kea/`. If you run t
 This adds:
 - the **Kea DHCP logs** data view (`logs-kea.dhcp-*`)
 - the **Kea DHCP errors and warnings** and **Kea DHCP clients** saved searches
-- 21 Lens visualizations
+- 22 Lens visualizations
 - the **[Kea DHCP] Overview** dashboard
 
 ## 4. Check it works
