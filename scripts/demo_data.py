@@ -34,7 +34,9 @@ def v4_label(m, tid):
 
 
 def v6_label(m, tid):
-    return f"duid=[00:03:00:01:{m}], [hwtype=1 {m}], tid={tid:#x}"
+    # Kea usually has no hardware address for a DHCPv6 client; the DUID is
+    # how it identifies the client, and how reservations key it.
+    return f"duid=[00:03:00:01:{m}], [no hwaddr info], tid={tid:#x}"
 
 
 def line(ts, level, logger, pid, code, text):

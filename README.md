@@ -96,7 +96,7 @@ See [docs/manual-install.md](docs/manual-install.md) for the Custom Logs integra
 
 ## Fields
 
-Standard ECS fields are filled where they apply: `@timestamp`, `log.level`, `log.logger`, `process.name`/`pid`/`thread.id`, `service.name`/`version`, `event.code` (the Kea message ID), `event.action`, `event.category`, `event.type`, `event.outcome`, `event.reason`, `client.mac` (ECS form, `08-00-2B-02-3F-4E`), `client.ip`, `client.hostname`, `source.*`, `destination.*`, `observer.ingress/egress.interface.name`, `network.protocol`, `user.name` (the API user), `related.ip`, `related.user`.
+Standard ECS fields are filled where they apply: `@timestamp`, `log.level`, `log.logger`, `process.name`/`pid`/`thread.id`, `service.name`/`version`, `event.code` (the Kea message ID), `event.action`, `event.category`, `event.type`, `event.outcome`, `event.reason`, `client.mac` (ECS form, `08-00-2B-02-3F-4E`), `client.ip`, `client.hostname`, `client.identifier` (the client's MAC, or its DHCPv6 DUID when Kea logs no hardware address), `source.*`, `destination.*`, `observer.ingress/egress.interface.name`, `network.protocol`, `user.name` (the API user), `related.ip`, `related.user`.
 
 `network.protocol` is `dhcp`, `dhcpv6` or `dns` for the activity of the DHCP and DDNS servers, and `http` for control API requests. `network.type` is `ipv4` or `ipv6` for the DHCP servers' own traffic. Command, HA and hook-management messages have no network fields.
 
@@ -133,7 +133,7 @@ Some actions need a note:
 - **`lease-declined`** covers a client's DHCPDECLINE and the addresses Kea's ping check finds in use (`DHCP4_SERVER_INITIATED_DECLINE`). `event.reason` says which.
 - **`config-reload-requested`** is a SIGHUP or `config-reload` command, for example `systemctl reload kea-dhcp4`. The reload either ends in `config-applied` or in `config-failed`, and a failed reload leaves the previous configuration running. `systemctl reload` reports success either way.
 - **The API events** (`api-auth-failed`, `tls-handshake-failed`) are logged by Kea at INFO. Kea doesn't log the client's address with a failed password; a failed TLS handshake has it in `source.ip`.
-- **`client.hostname`** is only filled from `HOST_CMDS_RESERV_ADD_SUCCESS` events — host reservations added over the control API, for example by a phpIPAM sync. Kea's lease traffic carries no hostnames, so clients without a logged reservation have no hostname. The dashboard's Top clients table and the **Kea DHCP clients** saved search use it to look a MAC up by name or a name by MAC.
+- **`client.hostname`** is only filled from `HOST_CMDS_RESERV_ADD_SUCCESS` events — host reservations added over the control API, for example by a phpIPAM sync. Kea's lease traffic carries no hostnames, so clients without a logged reservation have no hostname. The dashboard's Top clients table and the **Kea DHCP clients** saved search use it to look a MAC or DUID up by name, or a name by MAC, DUID or `client.identifier`.
 
 Unparseable lines keep `event.original`, get `event.kind: pipeline_error` and the tag `kea_parse_failure`. Add the tag `preserve_original_event` at the shipper to keep `event.original` on every document.
 
@@ -147,13 +147,13 @@ Kea logs `DHCP4_RESERVATIONS_LOOKUP_FIRST_ENABLED`, `DHCP6_RESERVATIONS_LOOKUP_F
 - **Lease activity over time** by action, and **log severity** share
 - **Allocation failures over time** by service (kea-dhcp4 / kea-dhcp6), which usually means a full pool or a client class with no matching pool
 - **Log volume by server**, useful for spotting one half of an HA pair going quiet
-- **Top clients** with lease count, hostname (from logged reservations), distinct addresses and last seen
+- **Top clients** with lease count, hostname (from logged reservations), distinct addresses and last seen. Clients are identified by MAC, or by DHCPv6 DUID when Kea has no hardware address for them — Kea logs most DHCPv6 clients as `[no hwaddr info]`
 - **Top Kea message IDs**, without HA heartbeats
 - **Clients failing allocation** and **declined addresses** (with who found each one), which point at pool exhaustion and IP conflicts
 - **HA state by server** (latest state and partner state) and **HA problems over time** (failed heartbeats, lease updates and syncs, lost contact, terminated HA)
 - **API access failures** (wrong or missing credentials, TLS clients without a valid certificate), **API commands** received, and **configuration loads and reloads**, including failed ones
 - **Errors and warnings** log table
-- **Kea DHCP clients** log table: lease and reservation events per client, searchable by MAC or hostname (`client.mac : "08-00-2B-02-3F-4E"`, `client.hostname : "host21"`)
+- **Kea DHCP clients** log table: lease and reservation events per client, searchable by MAC, DUID or hostname (`client.identifier : "08-00-2B-02-3F-4E"`, `client.hostname : "host21"`)
 
 Most lease panels work at Kea's default INFO severity. `kea.dhcp.message_type` and the packet fields only appear when the `kea-dhcp4.packets` / `kea-dhcp6.packets` loggers run at DEBUG.
 

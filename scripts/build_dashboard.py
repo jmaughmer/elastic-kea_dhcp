@@ -249,8 +249,8 @@ PANELS = [
      "lease it already holds.",
      metric(count("Leases reused", 'event.action : "lease-reused"')), "", 18, 0, 5, 6),
     ("kea-dhcp-kpi-clients", "Active clients",
-     "Distinct client MAC addresses that were allocated or reused a lease.",
-     metric(unique_count("Active clients", "client.mac", 'event.action : ("lease-allocated" or "lease-reused")')), "", 23, 0, 5, 6),
+     "Distinct clients — by MAC, or DHCPv6 DUID — that were allocated or reused a lease.",
+     metric(unique_count("Active clients", "client.identifier", 'event.action : ("lease-allocated" or "lease-reused")')), "", 23, 0, 5, 6),
     ("kea-dhcp-kpi-releases", "Leases released",
      "Clients that released their lease (DHCPRELEASE / RELEASE).",
      metric(count("Leases released", 'event.action : "lease-released"')), "", 28, 0, 5, 6),
@@ -285,11 +285,12 @@ PANELS = [
      "", 24, 18, 24, 12),
 
     ("kea-dhcp-top-clients", "Top clients",
-     "Clients with the most lease allocations and renewals. Kea's lease traffic carries no hostname, "
-     "so the Hostname column fills in from host reservation events (reservation-add over the control "
-     "API, e.g. the phpIPAM sync); clients without a logged reservation show none.",
+     "Clients with the most lease allocations and renewals. A client is identified by its MAC, or by "
+     "its DHCPv6 DUID when Kea has no hardware address for it. The Hostname column fills in from host "
+     "reservation events (reservation-add over the control API, e.g. the phpIPAM sync); clients "
+     "without a logged reservation show none.",
      table({
-         "c": terms("Client MAC", "client.mac", "n", size=20, other=False),
+         "c": terms("Client", "client.identifier", "n", size=20, other=False),
          "h": last_value("Hostname", "client.hostname"),
          "n": count("Leases", 'event.action : ("lease-allocated" or "lease-reused")'),
          "a": unique_count("Addresses", "client.ip"),
@@ -310,7 +311,7 @@ PANELS = [
     ("kea-dhcp-alloc-fail-clients", "Clients failing allocation",
      "Clients Kea could not give an address to.",
      table({
-         "c": terms("Client MAC", "client.mac", "n", size=20, other=False),
+         "c": terms("Client", "client.identifier", "n", size=20, other=False),
          "n": count("Failures"),
          "t": last_seen(),
      }),
@@ -411,9 +412,9 @@ def clients_saved_search():
         "id": CLIENT_SEARCH_ID,
         "attributes": {
             "title": "Kea DHCP clients",
-            "description": "Lease and reservation events per client. Filter by MAC or hostname, "
-                           'e.g. client.mac : "08-00-2B-02-3F-4E" or client.hostname : "host21".',
-            "columns": ["host.name", "event.action", "client.mac", "client.hostname", "client.ip", "message"],
+            "description": "Lease and reservation events per client. Filter by MAC, DUID or hostname, "
+                           'e.g. client.identifier : "08-00-2B-02-3F-4E" or client.hostname : "host21".',
+            "columns": ["host.name", "event.action", "client.identifier", "client.hostname", "client.ip", "message"],
             "sort": [["@timestamp", "desc"]],
             "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps(source)},
         },

@@ -450,6 +450,17 @@ processors:
           ctx.client = ctx.client ?: new HashMap();
           ctx.client.mac = kc.hwaddr.toUpperCase().replace(':', '-');
         }
+        // One field identifying the client in this event: the MAC when Kea
+        // knows one, otherwise the DHCPv6 DUID. Kea logs most DHCPv6 clients
+        // as "[no hwaddr info]": the DUID is how Kea, and host reservations
+        // keyed by DUID, know them.
+        if (kc != null) {
+          def ident = (kc.hwaddr != null && kc.hwaddr != '') ? ctx.client.mac : kc.duid;
+          if (ident != null && ident != '') {
+            ctx.client = ctx.client ?: new HashMap();
+            ctx.client.identifier = ident;
+          }
+        }
         def kl = ctx.kea.lease;
         if (kl != null && kl.address != null) {
           kl.type = kl.prefix_length != null ? 'prefix' : 'address';

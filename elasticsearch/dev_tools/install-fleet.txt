@@ -840,7 +840,7 @@ PUT _ingest/pipeline/logs-kea.dhcp
             "lease-released"
           ]
         },
-        "source": "def kc = ctx.kea.client;\nif (kc != null && kc.hwaddr != null && kc.hwaddr != '') {\n  ctx.client = ctx.client ?: new HashMap();\n  ctx.client.mac = kc.hwaddr.toUpperCase().replace(':', '-');\n}\ndef kl = ctx.kea.lease;\nif (kl != null && kl.address != null) {\n  kl.type = kl.prefix_length != null ? 'prefix' : 'address';\n  if (kl.type == 'address' && params.client_ip_actions.contains(ctx.event?.action)) {\n    ctx.client = ctx.client ?: new HashMap();\n    ctx.client.ip = kl.address;\n  }\n}\n"
+        "source": "def kc = ctx.kea.client;\nif (kc != null && kc.hwaddr != null && kc.hwaddr != '') {\n  ctx.client = ctx.client ?: new HashMap();\n  ctx.client.mac = kc.hwaddr.toUpperCase().replace(':', '-');\n}\n// One field identifying the client in this event: the MAC when Kea\n// knows one, otherwise the DHCPv6 DUID. Kea logs most DHCPv6 clients\n// as \"[no hwaddr info]\": the DUID is how Kea, and host reservations\n// keyed by DUID, know them.\nif (kc != null) {\n  def ident = (kc.hwaddr != null && kc.hwaddr != '') ? ctx.client.mac : kc.duid;\n  if (ident != null && ident != '') {\n    ctx.client = ctx.client ?: new HashMap();\n    ctx.client.identifier = ident;\n  }\n}\ndef kl = ctx.kea.lease;\nif (kl != null && kl.address != null) {\n  kl.type = kl.prefix_length != null ? 'prefix' : 'address';\n  if (kl.type == 'address' && params.client_ip_actions.contains(ctx.event?.action)) {\n    ctx.client = ctx.client ?: new HashMap();\n    ctx.client.ip = kl.address;\n  }\n}\n"
       }
     },
     {
@@ -1098,6 +1098,10 @@ PUT _component_template/logs-kea.dhcp@custom
         "client": {
           "properties": {
             "hostname": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "identifier": {
               "type": "keyword",
               "ignore_above": 1024
             },
@@ -1536,6 +1540,10 @@ PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true
     "client": {
       "properties": {
         "hostname": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "identifier": {
           "type": "keyword",
           "ignore_above": 1024
         },
