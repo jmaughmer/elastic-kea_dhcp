@@ -164,7 +164,26 @@ A child logger such as `kea-dhcp4.leases` writes to its own file, and the integr
 
 ## Upgrading
 
-When this repository changes the pipeline or mappings, paste the updated `install-fleet.txt` into Dev Tools again and send it. Request 4 adds newly introduced fields to the data stream's existing backing indices right away; without it, they would only arrive at the next rollover, and panels using them would report the field as not found until then (Troubleshooting above, including the `event.dataset` conflict entry). Its body leaves the `constant_keyword` fields (`event.module`, `event.dataset`) and the data stream timestamp field (`@timestamp`) out: a backing index may already map the former with a value Elasticsearch cannot change, and on a Fleet stream the latter parses with the `index.mapping.ignore_malformed` setting's `true` default, which the data stream timestamp validation rejects — one conflict rejects the whole request. A change that introduces a type conflict needs the stream replaced instead. Order also matters for a newly added field: send request 4 before the updated pipeline starts indexing. `client.ids` — every identifier a client event carries, collected for the dashboard's client control — must already be mapped `keyword` when the first document carrying it arrives; a document that gets there first maps it dynamically as text, a text field cannot be re-mapped as keyword afterwards, and the control's aggregation fails on the text field — that case needs the stream replaced, as a type conflict does. Re-import the dashboard NDJSON the same way, with overwrite on.
+When this repository changes the pipeline or mappings, paste the updated `install-fleet.txt` into Dev Tools again and send it. Request 4 adds newly introduced fields to the data stream's existing backing indices right away; without it, they would only arrive at the next rollover, and panels using them would report the field as not found until then (Troubleshooting above, including the `event.dataset` conflict entry). Its body leaves the `constant_keyword` fields (`event.module`, `event.dataset`) and the data stream timestamp field (`@timestamp`) out: a backing index may already map the former with a value Elasticsearch cannot change, and on a Fleet stream the latter parses with the `index.mapping.ignore_malformed` setting's `true` default, which the data stream timestamp validation rejects — one conflict rejects the whole request. A change that introduces a type conflict needs the stream replaced instead. Order also matters for a newly added field: send request 4 before the updated pipeline starts indexing. `client.ids` — every identifier a client event carries, collected for the dashboard's client control — must already be mapped `keyword` when the first document carrying it arrives; a document that gets there first maps it dynamically as text, a text field cannot be re-mapped as keyword afterwards, and the control's aggregation fails on the text field — that case needs the stream replaced, as a type conflict does. Documents indexed before the change can pick up the new field without a reindex: the pipeline derives it from the raw `message` line, which stays in every document, so `_update_by_query` with the pipeline re-derives it. Once request 4 has mapped the field and the new pipeline is installed, backfill `client.ids` with:
+
+```
+POST logs-kea.dhcp-*/_update_by_query?pipeline=logs-kea.dhcp&conflicts=proceed
+{
+  "query": {
+    "bool": {
+      "must_not": [{ "exists": { "field": "client.ids" } }],
+      "should": [
+        { "exists": { "field": "kea.client.hwaddr" } },
+        { "exists": { "field": "kea.client.duid" } },
+        { "exists": { "field": "client.ip" } }
+      ],
+      "minimum_should_match": 1
+    }
+  }
+}
+```
+
+`conflicts=proceed` lets concurrently ingested events pass through instead of aborting the request — the default, `abort`, stops at the first version conflict on a live stream; add `&slices=auto` on a large one. The query touches exactly the documents that carry an identifier but no assembled field, and the response's `updated` counts them; documents without client information are left alone. For the next field the pipeline adds, repeat with that field's name in place of `client.ids`. Re-import the dashboard NDJSON the same way, with overwrite on.
 
 From pipeline 1.0.0 to 1.1.0, also change the integration's log file paths to the single `/var/log/kea/kea-*.log*` path, and add the exclusions from step 2.
 
