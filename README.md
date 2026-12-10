@@ -133,7 +133,7 @@ Some actions need a note:
 - **`lease-declined`** covers a client's DHCPDECLINE and the addresses Kea's ping check finds in use (`DHCP4_SERVER_INITIATED_DECLINE`). `event.reason` says which.
 - **`config-reload-requested`** is a SIGHUP or `config-reload` command, for example `systemctl reload kea-dhcp4`. The reload either ends in `config-applied` or in `config-failed`, and a failed reload leaves the previous configuration running. `systemctl reload` reports success either way.
 - **The API events** (`api-auth-failed`, `tls-handshake-failed`) are logged by Kea at INFO. Kea doesn't log the client's address with a failed password; a failed TLS handshake has it in `source.ip`.
-- **`client.hostname`** is only filled from `HOST_CMDS_RESERV_ADD_SUCCESS` events — host reservations added over the control API, for example by a phpIPAM sync. Kea's lease traffic carries no hostnames, so clients without a logged reservation have no hostname. The dashboard's Top clients table and the **Kea DHCP clients** saved search use it to look a MAC or DUID up by name, or a name by MAC, DUID or `client.identifier`.
+- **`client.hostname`** is only filled from `HOST_CMDS_RESERV_ADD_SUCCESS` events — host reservations added over the control API, for example by a phpIPAM sync. Kea's lease traffic carries no hostnames, so clients without a logged reservation have no hostname. A reservation event also carries the reserved address as `client.ip` (and `kea.lease.address`), so one event ties hostname, MAC or DUID and address together. The **Kea DHCP clients** saved search uses them to look a MAC or DUID up by name, or a name by MAC, DUID or `client.identifier`.
 
 Unparseable lines keep `event.original`, get `event.kind: pipeline_error` and the tag `kea_parse_failure`. Add the tag `preserve_original_event` at the shipper to keep `event.original` on every document.
 
@@ -147,7 +147,7 @@ Kea logs `DHCP4_RESERVATIONS_LOOKUP_FIRST_ENABLED`, `DHCP6_RESERVATIONS_LOOKUP_F
 - **Lease activity over time** by action, and **log severity** share
 - **Allocation failures over time** by service (kea-dhcp4 / kea-dhcp6), which usually means a full pool or a client class with no matching pool
 - **Log volume by server**, useful for spotting one half of an HA pair going quiet
-- **Top clients** with lease count, hostname (from logged reservations), distinct addresses and last seen. Clients are identified by MAC, or by DHCPv6 DUID when Kea has no hardware address for them — Kea logs most DHCPv6 clients as `[no hwaddr info]`
+- **Top clients** with the most recent IP (from lease or reservation events), lease count, distinct addresses and last seen. Clients are identified by MAC, or by DHCPv6 DUID when Kea has no hardware address for them — Kea logs most DHCPv6 clients as `[no hwaddr info]`
 - **Top Kea message IDs**, without HA heartbeats
 - **Clients failing allocation** and **declined addresses** (with who found each one), which point at pool exhaustion and IP conflicts
 - **HA state by server** (latest state and partner state) and **HA problems over time** (failed heartbeats, lease updates and syncs, lost contact, terminated HA)

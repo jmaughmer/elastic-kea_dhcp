@@ -286,12 +286,13 @@ PANELS = [
 
     ("kea-dhcp-top-clients", "Top clients",
      "Clients with the most lease allocations and renewals. A client is identified by its MAC, or by "
-     "its DHCPv6 DUID when Kea has no hardware address for it. The Hostname column fills in from host "
-     "reservation events (reservation-add over the control API, e.g. the phpIPAM sync); clients "
-     "without a logged reservation show none.",
+     "its DHCPv6 DUID when Kea has no hardware address for it. The IP column is the address most "
+     "recently tied to the client, from its lease events or a logged reservation; Addresses counts "
+     "the distinct ones in the time range. Hostnames are not shown here: they only exist for "
+     "reservation-add events, and the Kea DHCP clients log table looks a client up by name.",
      table({
          "c": terms("Client", "client.identifier", "n", size=20, other=False),
-         "h": last_value("Hostname", "client.hostname"),
+         "i": last_value("IP", "client.ip"),
          "n": count("Leases", 'event.action : ("lease-allocated" or "lease-reused")'),
          "a": unique_count("Addresses", "client.ip"),
          "t": last_seen(),

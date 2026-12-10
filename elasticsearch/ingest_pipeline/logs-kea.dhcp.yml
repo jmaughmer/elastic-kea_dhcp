@@ -155,6 +155,16 @@ processors:
       if: ctx.event?.code instanceof String && ctx.event.code.contains('RESERV_ADD_SUCCESS')
       ignore_failure: true
 
+  # The reserved address itself, so one reservation event carries the whole
+  # association: hostname, hwaddr or DUID, and the IP Kea ties them to.
+  - grok:
+      tag: grok_reservation_ip
+      field: message
+      patterns:
+        - '"ip-address" *: *"%{IP:kea.lease.address}"'
+      if: ctx.event?.code instanceof String && ctx.event.code.contains('RESERV_ADD_SUCCESS')
+      ignore_failure: true
+
   # Lease details.
   - grok:
       tag: grok_lease
@@ -442,8 +452,10 @@ processors:
       lang: painless
       if: ctx.kea?.client != null || ctx.kea?.lease != null
       params:
-        # Actions after which the client holds (or is being handed) the lease address.
-        client_ip_actions: [lease-allocated, lease-reused, lease-offered, lease-released]
+        # Actions after which the client holds (or is being handed) an address:
+        # the lease actions, plus reservation-add, whose event carries the
+        # reserved address Kea ties the client to.
+        client_ip_actions: [lease-allocated, lease-reused, lease-offered, lease-released, reservation-added]
       source: |
         def kc = ctx.kea.client;
         if (kc != null && kc.hwaddr != null && kc.hwaddr != '') {

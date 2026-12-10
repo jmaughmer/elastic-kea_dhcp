@@ -23,8 +23,8 @@ def mac(i):
     return "00:16:3e:%02x:%02x:%02x" % ((i >> 16) & 0xFF, (i >> 8) & 0xFF, i & 0xFF)
 
 
-# A few clients the phpIPAM sync keeps reservations for, so the demo's Top
-# clients table has hostnames to show.
+# A few clients the phpIPAM sync keeps reservations for, so the demo's
+# Kea DHCP clients search has hostnames to show.
 RESERVED = [(mac(i), f"10.20.{i // 250}.{i % 250 + 2}", f"host{i}")
             for i in (7, 42, 128, 256, 311, 377)]
 
@@ -163,7 +163,8 @@ def api_call(ts, host, pid, user, command):
 
 
 def reservation_add(ts, host, pid, rnd):
-    """The host-cmds hook's success line; the pipeline reads hostname and hw-address from it."""
+    """The host-cmds hook's success line; the pipeline reads hostname, hw-address
+    and the reserved ip-address from it."""
     m, ip, name = rnd.choice(RESERVED)
     return (host, line(ts, "INFO", "kea-dhcp4.host-cmds-hooks", pid, "HOST_CMDS_RESERV_ADD_SUCCESS",
                        f'reservation-add command success (parameters: {{ "reservation": {{ "hostname": "{name}", '

@@ -272,6 +272,7 @@
     "client": {
       "hostname": "host21",
       "identifier": "AA-BB-CC-00-00-21",
+      "ip": "192.0.2.21",
       "mac": "AA-BB-CC-00-00-21"
     },
     "ecs": {
@@ -294,6 +295,10 @@
     "kea": {
       "client": {
         "hwaddr": "aa:bb:cc:00:00:21"
+      },
+      "lease": {
+        "address": "192.0.2.21",
+        "type": "address"
       },
       "logger": {
         "component": "host-cmds-hooks"
