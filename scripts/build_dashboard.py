@@ -289,7 +289,8 @@ PANELS = [
      "its DHCPv6 DUID when Kea has no hardware address for it. The IP column is the address most "
      "recently tied to the client, from its lease events or a logged reservation; Addresses counts "
      "the distinct ones in the time range. Hostnames are not shown here: they only exist for "
-     "reservation-add events, and the Kea DHCP clients log table looks a client up by name.",
+     "reservation-add events. To dig into one client, search the Kea DHCP clients log table "
+     "by MAC, DUID or IP.",
      table({
          "c": terms("Client", "client.identifier", "n", size=20, other=False),
          "i": last_value("IP", "client.ip"),
@@ -413,8 +414,11 @@ def clients_saved_search():
         "id": CLIENT_SEARCH_ID,
         "attributes": {
             "title": "Kea DHCP clients",
-            "description": "Lease and reservation events per client. Filter by MAC, DUID or hostname, "
-                           'e.g. client.identifier : "08-00-2B-02-3F-4E" or client.hostname : "host21".',
+            "description": "Lease and reservation events per client. Search by MAC in either form — "
+                           'client.identifier : "08-00-2B-02-3F-4E" or kea.client.hwaddr : '
+                           '"08:00:2b:02:3f:4e" — by DUID (client.identifier or kea.client.duid), by '
+                           'address (client.ip : "192.0.2.10"), or by a logged hostname '
+                           '(client.hostname : "host21").',
             "columns": ["host.name", "event.action", "client.identifier", "client.hostname", "client.ip", "message"],
             "sort": [["@timestamp", "desc"]],
             "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps(source)},
