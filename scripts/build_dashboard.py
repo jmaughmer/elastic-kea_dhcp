@@ -414,11 +414,12 @@ def clients_saved_search():
         "id": CLIENT_SEARCH_ID,
         "attributes": {
             "title": "Kea DHCP clients",
-            "description": "Lease and reservation events per client. Search by MAC in either form — "
-                           'client.identifier : "08-00-2B-02-3F-4E" or kea.client.hwaddr : '
-                           '"08:00:2b:02:3f:4e" — by DUID (client.identifier or kea.client.duid), by '
-                           'address (client.ip : "192.0.2.10"), or by a logged hostname '
-                           '(client.hostname : "host21").',
+            "description": "Lease and reservation events per client. Events where Kea identified the "
+                           "client carry client.ids — its MAC in both notations, its DUID and its "
+                           "address in one field — so client.ids : \"192.0.2.10\" or "
+                           "client.ids : \"08:00:2b:02:3f:4e\" finds it by any of them. Per field: "
+                           "client.identifier (MAC or DUID), kea.client.hwaddr, kea.client.duid, "
+                           'client.ip, or a logged hostname (client.hostname : "host21").',
             "columns": ["host.name", "event.action", "client.identifier", "client.hostname", "client.ip", "message"],
             "sort": [["@timestamp", "desc"]],
             "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps(source)},
@@ -448,25 +449,33 @@ def dashboard():
         })
         refs.append({"name": f"{idx}:panel_{idx}", "type": obj_type, "id": obj_id})
 
-    # Options-list controls pinned above the panels: picking a value pins a
-    # dashboard filter, so one dropdown narrows every panel and both saved
-    # searches, and their search boxes match inside the values (searchTechnique
-    # wildcard), so part of a MAC, DUID or address is enough.
+    # One options-list control pinned above the panels, over client.ids: the
+    # field the pipeline fills with every identifier a client event carries —
+    # the MAC in both notations, the DUID, and the address. Typing an IP, part
+    # of a MAC in either notation or part of a DUID narrows the one option
+    # list (searchTechnique wildcard); picking a value pins a dashboard filter,
+    # so every panel and both saved searches follow, and the clients table
+    # shows the rest of the client's identity in the row — the MAC or DUID
+    # beside the picked IP, the IP beside the picked MAC or DUID.
     #
-    # Two things keep these controls working across Kibana versions:
-    # - explicitInput.dataViewId binds the control to the data view directly,
-    #   the way the postfix repository's working Host control does.
-    # - each control carries its data-view reference under both naming
-    #   schemes seen in the wild: "<control-id>:optionsListDataView", which
-    #   the 8.15 and 9.1 control-group code matches, and
-    #   "controlGroup_<control-id>:optionsListDataView", which the postfix
-    #   dashboards carry and which work on 8.19. Each version's prefix filter
-    #   picks up only its own; the other resolves harmlessly. A control left
-    #   with neither a matching reference nor the dataViewId has no data view
-    #   and 500s when clicked.
+    # One control over one field rather than one dropdown per field because a
+    # keystroke never cascades between two controls — only a picked value
+    # does — and an options-list control reads a single field, so the
+    # identifiers have to share one field for a single search box to match
+    # IPs, MACs and DUIDs alike.
+    #
+    # Two things keep the control working across Kibana versions:
+    # - explicitInput.dataViewId binds it to the data view directly, the way
+    #   the postfix repository's working Host control does.
+    # - it carries its data-view reference under both naming schemes seen in
+    #   the wild: "<control-id>:optionsListDataView", which the 8.15 and 9.1
+    #   control-group code matches, and "controlGroup_<control-id>:optionsListDataView",
+    #   which the postfix dashboards carry and which work on 8.19. Each
+    #   version's prefix filter picks up only its own; the other resolves
+    #   harmlessly. A control left with neither a matching reference nor the
+    #   dataViewId has no data view and 500s when clicked.
     controls = [
-        ("kea-dhcp-control-ip", "client.ip", "IP address"),
-        ("kea-dhcp-control-client", "client.identifier", "Client (MAC or DUID)"),
+        ("kea-dhcp-control-ids", "client.ids", "Client (IP, MAC or DUID)"),
     ]
     control_panels = {}
     for order, (cid, field, title) in enumerate(controls):

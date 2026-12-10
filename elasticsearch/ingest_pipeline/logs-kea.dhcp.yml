@@ -481,6 +481,24 @@ processors:
             ctx.client.ip = kl.address;
           }
         }
+        // Every identifier this event carries for the client in one field:
+        // the MAC in both notations, the DUID, and the address the client
+        // holds or is being handed. The dashboard's client control and one
+        // KQL term (client.ids : "...") then find a client by any of them,
+        // whichever form the log happens to use.
+        def ids = [];
+        if (kc != null) {
+          if (ctx.client?.mac != null) {
+            ids.add(ctx.client.mac);
+            ids.add(ctx.client.mac.toLowerCase().replace('-', ':'));
+          }
+          if (kc.duid != null && kc.duid != '') ids.add(kc.duid);
+        }
+        if (ctx.client?.ip != null) ids.add(ctx.client.ip);
+        if (!ids.isEmpty()) {
+          ctx.client = ctx.client ?: new HashMap();
+          ctx.client.ids = ids;
+        }
   - append:
       tag: append_related_ip_lease
       field: related.ip

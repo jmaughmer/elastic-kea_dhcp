@@ -60,6 +60,7 @@
           "properties": {
             "hostname": { "type": "keyword", "ignore_above": 1024 },
             "identifier": { "type": "keyword", "ignore_above": 1024 },
+            "ids": { "type": "keyword", "ignore_above": 1024 },
             "ip": { "type": "ip" },
             "mac": { "type": "keyword", "ignore_above": 1024 }
           }

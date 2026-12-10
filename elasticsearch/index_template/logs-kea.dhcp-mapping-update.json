@@ -153,6 +153,10 @@
           "type": "keyword",
           "ignore_above": 1024
         },
+        "ids": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
         "ip": {
           "type": "ip"
         },

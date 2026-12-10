@@ -852,7 +852,7 @@ PUT _ingest/pipeline/logs-kea.dhcp
             "reservation-added"
           ]
         },
-        "source": "def kc = ctx.kea.client;\nif (kc != null && kc.hwaddr != null && kc.hwaddr != '') {\n  ctx.client = ctx.client ?: new HashMap();\n  ctx.client.mac = kc.hwaddr.toUpperCase().replace(':', '-');\n}\n// One field identifying the client in this event: the MAC when Kea\n// knows one, otherwise the DHCPv6 DUID. Kea logs most DHCPv6 clients\n// as \"[no hwaddr info]\": the DUID is how Kea, and host reservations\n// keyed by DUID, know them.\nif (kc != null) {\n  def ident = (kc.hwaddr != null && kc.hwaddr != '') ? ctx.client.mac : kc.duid;\n  if (ident != null && ident != '') {\n    ctx.client = ctx.client ?: new HashMap();\n    ctx.client.identifier = ident;\n  }\n}\ndef kl = ctx.kea.lease;\nif (kl != null && kl.address != null) {\n  kl.type = kl.prefix_length != null ? 'prefix' : 'address';\n  if (kl.type == 'address' && params.client_ip_actions.contains(ctx.event?.action)) {\n    ctx.client = ctx.client ?: new HashMap();\n    ctx.client.ip = kl.address;\n  }\n}\n"
+        "source": "def kc = ctx.kea.client;\nif (kc != null && kc.hwaddr != null && kc.hwaddr != '') {\n  ctx.client = ctx.client ?: new HashMap();\n  ctx.client.mac = kc.hwaddr.toUpperCase().replace(':', '-');\n}\n// One field identifying the client in this event: the MAC when Kea\n// knows one, otherwise the DHCPv6 DUID. Kea logs most DHCPv6 clients\n// as \"[no hwaddr info]\": the DUID is how Kea, and host reservations\n// keyed by DUID, know them.\nif (kc != null) {\n  def ident = (kc.hwaddr != null && kc.hwaddr != '') ? ctx.client.mac : kc.duid;\n  if (ident != null && ident != '') {\n    ctx.client = ctx.client ?: new HashMap();\n    ctx.client.identifier = ident;\n  }\n}\ndef kl = ctx.kea.lease;\nif (kl != null && kl.address != null) {\n  kl.type = kl.prefix_length != null ? 'prefix' : 'address';\n  if (kl.type == 'address' && params.client_ip_actions.contains(ctx.event?.action)) {\n    ctx.client = ctx.client ?: new HashMap();\n    ctx.client.ip = kl.address;\n  }\n}\n// Every identifier this event carries for the client in one field:\n// the MAC in both notations, the DUID, and the address the client\n// holds or is being handed. The dashboard's client control and one\n// KQL term (client.ids : \"...\") then find a client by any of them,\n// whichever form the log happens to use.\ndef ids = [];\nif (kc != null) {\n  if (ctx.client?.mac != null) {\n    ids.add(ctx.client.mac);\n    ids.add(ctx.client.mac.toLowerCase().replace('-', ':'));\n  }\n  if (kc.duid != null && kc.duid != '') ids.add(kc.duid);\n}\nif (ctx.client?.ip != null) ids.add(ctx.client.ip);\nif (!ids.isEmpty()) {\n  ctx.client = ctx.client ?: new HashMap();\n  ctx.client.ids = ids;\n}\n"
       }
     },
     {
@@ -1114,6 +1114,10 @@ PUT _component_template/logs-kea.dhcp@custom
               "ignore_above": 1024
             },
             "identifier": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "ids": {
               "type": "keyword",
               "ignore_above": 1024
             },
@@ -1553,6 +1557,10 @@ PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true
           "ignore_above": 1024
         },
         "identifier": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "ids": {
           "type": "keyword",
           "ignore_above": 1024
         },
