@@ -447,6 +447,38 @@ def dashboard():
             "panelRefName": f"panel_{idx}",
         })
         refs.append({"name": f"{idx}:panel_{idx}", "type": obj_type, "id": obj_id})
+
+    # Options-list controls pinned above the panels: picking a value pins a
+    # dashboard filter, so one dropdown narrows every panel and both saved
+    # searches, and their search boxes match inside the values (searchTechnique
+    # wildcard), so part of a MAC, DUID or address is enough. The
+    # controlGroupInput shape and the "<control-id>:optionsListDataView"
+    # reference names are the dashboard 8.9.0 schema's, checked against the
+    # 8.12, 8.15 and 9.1 sources; Kibana 10 renames control references with a
+    # controlGroup_ prefix, so re-check the naming when only 10.x is supported.
+    controls = [
+        ("kea-dhcp-control-ip", "client.ip", "IP address"),
+        ("kea-dhcp-control-client", "client.identifier", "Client (MAC or DUID)"),
+    ]
+    control_panels = {}
+    for order, (cid, field, title) in enumerate(controls):
+        control_panels[cid] = {
+            "type": "optionsListControl",
+            "order": order,
+            "grow": True,
+            "width": "medium",
+            "explicitInput": {
+                "id": cid,
+                "fieldName": field,
+                "title": title,
+                "grow": True,
+                "width": "medium",
+                "searchTechnique": "wildcard",
+                "enhancements": {},
+            },
+        }
+        refs.append({"name": f"{cid}:optionsListDataView", "type": "index-pattern", "id": DATA_VIEW_ID})
+
     return {
         "type": "dashboard",
         "id": DASHBOARD_ID,
@@ -455,6 +487,17 @@ def dashboard():
             "description": "Lease activity by address family, allocation failures, address conflicts, HA, API access and configuration changes from ISC Kea DHCP logs.",
             "panelsJSON": json.dumps(panels),
             "optionsJSON": json.dumps({"useMargins": True, "syncColors": False, "syncCursor": True, "syncTooltips": False, "hidePanelTitles": False}),
+            "controlGroupInput": {
+                "chainingSystem": "HIERARCHICAL",
+                "controlStyle": "oneLine",
+                "ignoreParentSettingsJSON": json.dumps({
+                    "ignoreFilters": False,
+                    "ignoreQuery": False,
+                    "ignoreTimerange": False,
+                    "ignoreValidations": False,
+                }),
+                "panelsJSON": json.dumps(control_panels),
+            },
             "timeRestore": True,
             "timeFrom": "now-24h",
             "timeTo": "now",

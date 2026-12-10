@@ -155,7 +155,7 @@ Kea logs `DHCP4_RESERVATIONS_LOOKUP_FIRST_ENABLED`, `DHCP6_RESERVATIONS_LOOKUP_F
 - **Errors and warnings** log table
 - **Kea DHCP clients** log table: lease and reservation events per client, searchable by MAC in either form (`client.identifier : "08-00-2B-02-3F-4E"` or `kea.client.hwaddr : "08:00:2b:02:3f:4e"`), DUID (`client.identifier` or `kea.client.duid`), IP (`client.ip : "192.0.2.10"`) or a logged hostname (`client.hostname : "host21"`)
 
-The search bar above the panels takes the same KQL and filters every panel with it: `client.ip : "192.0.2.10"` or `client.identifier : "08-00-2B-02-3F-4E"` narrows the whole dashboard to one client.
+Two controls sit above the panels — **IP address** and **Client (MAC or DUID)** dropdowns — and picking a value filters every panel and both log tables with it; their search boxes match inside the values, so part of a MAC, DUID or address is enough to narrow the list. The search bar takes the same KQL: `client.ip : "192.0.2.10"` or `client.identifier : "08-00-2B-02-3F-4E"` narrows the whole dashboard to one client.
 
 Most lease panels work at Kea's default INFO severity. `kea.dhcp.message_type` and the packet fields only appear when the `kea-dhcp4.packets` / `kea-dhcp6.packets` loggers run at DEBUG.
 
