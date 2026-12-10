@@ -458,18 +458,33 @@ processors:
         client_ip_actions: [lease-allocated, lease-reused, lease-offered, lease-released, reservation-added]
       source: |
         def kc = ctx.kea.client;
-        if (kc != null && kc.hwaddr != null && kc.hwaddr != '') {
-          // Kea logs MACs in whatever notation the log line or the
-          // reservation carried — colon, dash, or none. Normalize to one
-          // canonical form, lowercase colon; the raw value stays in
-          // kea.client.hwaddr. Painless only whitelists String.replaceAll
-          // with a Pattern and a Function replacer — a String replacer
-          // compiles to a ClassCastException — so the separators come out
-          // with literal replace calls, the digits are validated by their
-          // ASCII codes, and the canonical form is assembled pair by pair.
-          def hex = kc.hwaddr.replace(":", "").replace("-", "").replace(".", "").replace(" ", "");
+        if (kc != null) {
+          // The MAC in one canonical form, lowercase colon, from the
+          // event's own hwaddr — or, when Kea logs none, from a DUID that
+          // embeds it: DUID-LL (00:03) is type + hardware type + the
+          // address, DUID-LLT (00:01) inserts the 4-octet DUID creation
+          // time before the address; hardware type 00:01 is Ethernet.
+          // DUID-EN (00:02) is vendor-assigned and carries nothing
+          // reliable. Kea logs MACs in whatever notation the log line or
+          // the reservation carried, so separators come out with literal
+          // replace calls — painless only whitelists String.replaceAll
+          // with a Pattern and a Function replacer — the digits are
+          // validated by their ASCII codes, and the canonical form is
+          // assembled pair by pair. The raw values stay in
+          // kea.client.hwaddr and kea.client.duid.
+          def hex = null;
+          if (kc.hwaddr != null && kc.hwaddr != '') {
+            hex = kc.hwaddr.replace(":", "").replace("-", "").replace(".", "").replace(" ", "");
+          } else if (kc.duid != null && kc.duid != '') {
+            def d = kc.duid.replace(":", "").toLowerCase();
+            if (d.length() == 20 && d.substring(0, 8) == "00030001") {
+              hex = d.substring(8);
+            } else if (d.length() == 28 && d.substring(0, 8) == "00010001") {
+              hex = d.substring(16);
+            }
+          }
           def mac = null;
-          if (hex.length() == 12) {
+          if (hex != null && hex.length() == 12) {
             def ok = true;
             for (int i = 0; i < 12; i++) {
               int c = (int) hex.charAt(i);
@@ -488,15 +503,18 @@ processors:
               }
             }
           }
-          ctx.client = ctx.client ?: new HashMap();
-          ctx.client.mac = mac != null ? mac : kc.hwaddr;
-        }
-        // One field identifying the client in this event: the MAC when Kea
-        // knows one, otherwise the DHCPv6 DUID. Kea logs most DHCPv6 clients
-        // as "[no hwaddr info]": the DUID is how Kea, and host reservations
-        // keyed by DUID, know them.
-        if (kc != null) {
-          def ident = (kc.hwaddr != null && kc.hwaddr != '') ? ctx.client.mac : kc.duid;
+          // An unrecognizable hwaddr stays as logged; a DUID with no
+          // extractable address yields no MAC at all.
+          if (mac != null || (kc.hwaddr != null && kc.hwaddr != '')) {
+            ctx.client = ctx.client ?: new HashMap();
+            ctx.client.mac = mac != null ? mac : kc.hwaddr;
+          }
+          // One field identifying the client in this event: the MAC when
+          // known — from the hwaddr or from the DUID — otherwise the DUID.
+          // Kea logs most DHCPv6 clients as "[no hwaddr info]"; the DUID
+          // is how Kea, and host reservations keyed by DUID, know them,
+          // and client.ids keeps it beside the extracted MAC.
+          def ident = (ctx.client?.mac != null) ? ctx.client.mac : kc.duid;
           if (ident != null && ident != '') {
             ctx.client = ctx.client ?: new HashMap();
             ctx.client.identifier = ident;
