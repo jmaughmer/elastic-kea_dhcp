@@ -415,7 +415,7 @@ def clients_saved_search():
         "attributes": {
             "title": "Kea DHCP clients",
             "description": "Lease and reservation events per client. Events where Kea identified the "
-                           "client carry client.ids — its MAC in both notations, its DUID and its "
+                           "client carry client.ids — its MAC, its DUID and its "
                            "address in one field — so client.ids : \"192.0.2.10\" or "
                            "client.ids : \"08:00:2b:02:3f:4e\" finds it by any of them. Per field: "
                            "client.identifier (MAC or DUID), kea.client.hwaddr, kea.client.duid, "
@@ -451,8 +451,8 @@ def dashboard():
 
     # One options-list control pinned above the panels, over client.ids: the
     # field the pipeline fills with every identifier a client event carries —
-    # the MAC in both notations, the DUID, and the address. Typing an IP, part
-    # of a MAC in either notation or part of a DUID narrows the one option
+    # the MAC, the DUID, and the address. Typing an IP, part of a MAC or
+    # part of a DUID narrows the one option
     # list (searchTechnique wildcard); picking a value pins a dashboard filter,
     # so every panel and both saved searches follow, and the clients table
     # shows the rest of the client's identity in the row — the MAC or DUID
