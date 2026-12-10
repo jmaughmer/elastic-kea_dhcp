@@ -1383,7 +1383,11 @@ PUT _index_template/logs-kea.dhcp
 #    from the mapping until the stream rolls over, and the dashboard
 #    panels that use it report the field as not found. On a fresh
 #    install there is no stream yet, and allow_no_indices makes this a
-#    no-op instead of an error.
+#    no-op instead of an error. The body leaves the constant_keyword
+#    fields (event.module, event.dataset) out: a backing index may
+#    already map them with parameters Elasticsearch cannot change, and
+#    one conflict rejects the whole request, so no field in it would
+#    apply. The pipeline sets both fields on every document anyway.
 PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true
 {
   "properties": {
@@ -1425,16 +1429,9 @@ PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true
           "type": "keyword",
           "ignore_above": 1024
         },
-        "dataset": {
-          "type": "constant_keyword"
-        },
         "kind": {
           "type": "keyword",
           "ignore_above": 1024
-        },
-        "module": {
-          "type": "constant_keyword",
-          "value": "kea"
         },
         "original": {
           "type": "keyword",

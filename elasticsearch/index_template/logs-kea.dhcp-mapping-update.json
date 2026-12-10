@@ -38,16 +38,9 @@
           "type": "keyword",
           "ignore_above": 1024
         },
-        "dataset": {
-          "type": "constant_keyword"
-        },
         "kind": {
           "type": "keyword",
           "ignore_above": 1024
-        },
-        "module": {
-          "type": "constant_keyword",
-          "value": "kea"
         },
         "original": {
           "type": "keyword",

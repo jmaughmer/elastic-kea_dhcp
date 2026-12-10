@@ -44,6 +44,30 @@ CONSOLE_HEADER = """\
 """
 
 
+def strip_constant_keyword(properties):
+    """Drop constant_keyword fields from a PUT _mapping body, recursively.
+
+    Elasticsearch cannot change a constant_keyword field's parameters on an
+    existing index, the value included. A stream reaches us with event.dataset
+    mapped with or without a value depending on what created the backing
+    index — Fleet's dataset templates map it with the dataset value, this
+    repository's template without one — so re-sending either form 400s the
+    whole request ("Cannot update parameter [value] from [kea.dhcp] to
+    [null]") and no new field in it applies at all. Omitting the fields is
+    lossless: the pipeline sets event.module and event.dataset on every
+    document, and no release adds them.
+    """
+    out = {}
+    for name, field in properties.items():
+        if isinstance(field, dict):
+            if field.get("type") == "constant_keyword":
+                continue
+            if "properties" in field:
+                field = {**field, "properties": strip_constant_keyword(field["properties"])}
+        out[name] = field
+    return out
+
+
 def console(pipeline, mappings, template, mapping_update):
     parts = [
         CONSOLE_HEADER,
@@ -74,7 +98,11 @@ def console(pipeline, mappings, template, mapping_update):
         "#    from the mapping until the stream rolls over, and the dashboard\n"
         "#    panels that use it report the field as not found. On a fresh\n"
         "#    install there is no stream yet, and allow_no_indices makes this a\n"
-        "#    no-op instead of an error.\n",
+        "#    no-op instead of an error. The body leaves the constant_keyword\n"
+        "#    fields (event.module, event.dataset) out: a backing index may\n"
+        "#    already map them with parameters Elasticsearch cannot change, and\n"
+        "#    one conflict rejects the whole request, so no field in it would\n"
+        "#    apply. The pipeline sets both fields on every document anyway.\n",
         "PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true\n",
         json.dumps(mapping_update, indent=2),
         "\n\n",
@@ -93,8 +121,12 @@ def main():
     template = json.loads(TEMPLATE.read_text())
     # PUT <stream>/_mapping takes a mappings body: the component template's
     # mappings, minus the wrapper. dynamic_templates stays out of it; it only
-    # applies when an index is created.
-    mapping_update = {"properties": mappings["template"]["mappings"]["properties"]}
+    # applies when an index is created. constant_keyword fields stay out too
+    # (see strip_constant_keyword): re-sending them can 400 the whole request
+    # on a stream that already maps them differently.
+    mapping_update = {
+        "properties": strip_constant_keyword(mappings["template"]["mappings"]["properties"])
+    }
     outputs = {
         PIPELINE_JSON: json.dumps(pipeline, indent=2) + "\n",
         MAPPING_UPDATE: json.dumps(mapping_update, indent=2) + "\n",
