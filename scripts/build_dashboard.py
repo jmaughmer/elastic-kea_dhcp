@@ -451,11 +451,19 @@ def dashboard():
     # Options-list controls pinned above the panels: picking a value pins a
     # dashboard filter, so one dropdown narrows every panel and both saved
     # searches, and their search boxes match inside the values (searchTechnique
-    # wildcard), so part of a MAC, DUID or address is enough. The
-    # controlGroupInput shape and the "<control-id>:optionsListDataView"
-    # reference names are the dashboard 8.9.0 schema's, checked against the
-    # 8.12, 8.15 and 9.1 sources; Kibana 10 renames control references with a
-    # controlGroup_ prefix, so re-check the naming when only 10.x is supported.
+    # wildcard), so part of a MAC, DUID or address is enough.
+    #
+    # Two things keep these controls working across Kibana versions:
+    # - explicitInput.dataViewId binds the control to the data view directly,
+    #   the way the postfix repository's working Host control does.
+    # - each control carries its data-view reference under both naming
+    #   schemes seen in the wild: "<control-id>:optionsListDataView", which
+    #   the 8.15 and 9.1 control-group code matches, and
+    #   "controlGroup_<control-id>:optionsListDataView", which the postfix
+    #   dashboards carry and which work on 8.19. Each version's prefix filter
+    #   picks up only its own; the other resolves harmlessly. A control left
+    #   with neither a matching reference nor the dataViewId has no data view
+    #   and 500s when clicked.
     controls = [
         ("kea-dhcp-control-ip", "client.ip", "IP address"),
         ("kea-dhcp-control-client", "client.identifier", "Client (MAC or DUID)"),
@@ -469,15 +477,20 @@ def dashboard():
             "width": "medium",
             "explicitInput": {
                 "id": cid,
+                "dataViewId": DATA_VIEW_ID,
                 "fieldName": field,
                 "title": title,
-                "grow": True,
-                "width": "medium",
                 "searchTechnique": "wildcard",
+                "selectedOptions": [],
                 "enhancements": {},
             },
         }
-        refs.append({"name": f"{cid}:optionsListDataView", "type": "index-pattern", "id": DATA_VIEW_ID})
+        for ref_prefix in ("", "controlGroup_"):
+            refs.append({
+                "name": f"{ref_prefix}{cid}:optionsListDataView",
+                "type": "index-pattern",
+                "id": DATA_VIEW_ID,
+            })
 
     return {
         "type": "dashboard",
