@@ -462,12 +462,34 @@ processors:
           // Kea logs MACs in whatever notation the log line or the
           // reservation carried — colon, dash, or none. Normalize to one
           // canonical form, lowercase colon; the raw value stays in
-          // kea.client.hwaddr.
-          def hex = kc.hwaddr.replaceAll('[^0-9A-Fa-f]', '');
+          // kea.client.hwaddr. Painless only whitelists String.replaceAll
+          // with a Pattern and a Function replacer — a String replacer
+          // compiles to a ClassCastException — so the separators come out
+          // with literal replace calls, the digits are validated by their
+          // ASCII codes, and the canonical form is assembled pair by pair.
+          def hex = kc.hwaddr.replace(":", "").replace("-", "").replace(".", "").replace(" ", "");
+          def mac = null;
+          if (hex.length() == 12) {
+            def ok = true;
+            for (int i = 0; i < 12; i++) {
+              int c = (int) hex.charAt(i);
+              if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70))) {
+                ok = false;
+                break;
+              }
+            }
+            if (ok) {
+              mac = "";
+              for (int i = 0; i < 12; i += 2) {
+                if (i > 0) {
+                  mac = mac + ":";
+                }
+                mac = mac + hex.substring(i, i + 2).toLowerCase();
+              }
+            }
+          }
           ctx.client = ctx.client ?: new HashMap();
-          ctx.client.mac = hex.length() == 12
-              ? hex.toLowerCase().replaceAll('(..)', '$1:').replaceAll(':$', '')
-              : kc.hwaddr;
+          ctx.client.mac = mac != null ? mac : kc.hwaddr;
         }
         // One field identifying the client in this event: the MAC when Kea
         // knows one, otherwise the DHCPv6 DUID. Kea logs most DHCPv6 clients

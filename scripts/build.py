@@ -14,6 +14,7 @@ Writes:
 """
 import json
 import pathlib
+import re
 import sys
 
 import yaml
@@ -31,6 +32,25 @@ SAMPLE = (
     "[hwtype=1 08:00:2b:02:3f:4e], cid=[01:08:00:2b:02:3f:4e], tid=0x3d18f5e4: "
     "lease 192.0.2.10 has been allocated for 4000 seconds"
 )
+
+# String.replaceAll / String.replaceFirst are whitelisted in painless only
+# as (Pattern, Function) — the generated painless-ingest whitelist has no
+# (String, String) form. A script passing a String replacer compiles but
+# throws at runtime ("Cannot cast java.lang.String to
+# java.util.function.Function"), which no offline check catches before the
+# pipeline reaches production. Literal replace(), charAt, substring and
+# length are the supported way to reshape strings.
+PAINLESS_BANNED = re.compile(r"\.(replaceAll|replaceFirst)\(")
+
+
+def check_painless(pipeline):
+    for proc in pipeline.get("processors", []) + pipeline.get("on_failure", []):
+        script = proc.get("script")
+        if script and PAINLESS_BANNED.search(script.get("source", "")):
+            sys.exit(f"the pipeline script tagged {script.get('tag')!r} uses "
+                     "replaceAll/replaceFirst; painless whitelists those only "
+                     "as (Pattern, Function) — a String replacer 500s every "
+                     "document at runtime. Use replace()/charAt()/substring().")
 
 CONSOLE_HEADER = """\
 # Kea DHCP: manual install for Fleet's Custom Logs integration
@@ -146,6 +166,7 @@ def console(pipeline, mappings, template, mapping_update):
 
 def main():
     pipeline = yaml.safe_load(PIPELINE_SRC.read_text())
+    check_painless(pipeline)
     mappings = json.loads(MAPPINGS.read_text())
     template = json.loads(TEMPLATE.read_text())
     # PUT <stream>/_mapping takes a mappings body: the component template's
