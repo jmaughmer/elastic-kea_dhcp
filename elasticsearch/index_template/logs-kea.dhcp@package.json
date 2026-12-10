@@ -3,7 +3,7 @@
     "mappings": {
       "dynamic_templates": [],
       "properties": {
-        "@timestamp": { "type": "date" },
+        "@timestamp": { "type": "date", "ignore_malformed": false },
         "message": { "type": "match_only_text" },
         "tags": { "type": "keyword" },
         "ecs": { "properties": { "version": { "type": "keyword", "ignore_above": 1024 } } },

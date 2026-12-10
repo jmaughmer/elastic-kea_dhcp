@@ -958,7 +958,8 @@ PUT _component_template/logs-kea.dhcp@custom
       "dynamic_templates": [],
       "properties": {
         "@timestamp": {
-          "type": "date"
+          "type": "date",
+          "ignore_malformed": false
         },
         "message": {
           "type": "match_only_text"
@@ -1404,12 +1405,16 @@ PUT _index_template/logs-kea.dhcp
 #    already map them with parameters Elasticsearch cannot change, and
 #    one conflict rejects the whole request, so no field in it would
 #    apply. The pipeline sets both fields on every document anyway.
+#    It leaves the data stream timestamp field (@timestamp) out too:
+#    Fleet maps logs data streams with index.mapping.ignore_malformed
+#    true, and a body mapping @timestamp without an explicit
+#    ignore_malformed false parses with that true default and the data
+#    stream timestamp validation rejects the whole request. Every
+#    backing index already maps @timestamp; the component template
+#    maps it with an explicit false for the indices created later.
 PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true
 {
   "properties": {
-    "@timestamp": {
-      "type": "date"
-    },
     "message": {
       "type": "match_only_text"
     },

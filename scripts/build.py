@@ -68,6 +68,28 @@ def strip_constant_keyword(properties):
     return out
 
 
+def mapping_update_body(properties):
+    """The PUT _mapping body for streams that already exist.
+
+    The component template's mappings minus what a re-send must not carry.
+    Constant_keyword fields stay out (strip_constant_keyword). The data
+    stream timestamp field stays out too: Fleet maps logs data streams with
+    index.mapping.ignore_malformed set to true, and a body that maps
+    @timestamp without an explicit ignore_malformed false has that field
+    parsed with the setting's true default, which the data stream timestamp
+    validation rejects ("data stream timestamp field [@timestamp] has
+    disallowed [ignore_malformed] attribute specified") — and one rejection
+    rejects the whole request, so no new field in it applies at all. Every
+    backing index already maps @timestamp, so leaving it out is lossless:
+    the request exists to add fields, not to restate them. The component
+    template maps @timestamp with an explicit ignore_malformed false, the
+    form Fleet's own templates use, for the indices created later.
+    """
+    body = strip_constant_keyword(properties)
+    body.pop("@timestamp", None)
+    return body
+
+
 def console(pipeline, mappings, template, mapping_update):
     parts = [
         CONSOLE_HEADER,
@@ -102,7 +124,14 @@ def console(pipeline, mappings, template, mapping_update):
         "#    fields (event.module, event.dataset) out: a backing index may\n"
         "#    already map them with parameters Elasticsearch cannot change, and\n"
         "#    one conflict rejects the whole request, so no field in it would\n"
-        "#    apply. The pipeline sets both fields on every document anyway.\n",
+        "#    apply. The pipeline sets both fields on every document anyway.\n"
+        "#    It leaves the data stream timestamp field (@timestamp) out too:\n"
+        "#    Fleet maps logs data streams with index.mapping.ignore_malformed\n"
+        "#    true, and a body mapping @timestamp without an explicit\n"
+        "#    ignore_malformed false parses with that true default and the data\n"
+        "#    stream timestamp validation rejects the whole request. Every\n"
+        "#    backing index already maps @timestamp; the component template\n"
+        "#    maps it with an explicit false for the indices created later.\n",
         "PUT logs-kea.dhcp-*/_mapping?allow_no_indices=true\n",
         json.dumps(mapping_update, indent=2),
         "\n\n",
@@ -121,11 +150,12 @@ def main():
     template = json.loads(TEMPLATE.read_text())
     # PUT <stream>/_mapping takes a mappings body: the component template's
     # mappings, minus the wrapper. dynamic_templates stays out of it; it only
-    # applies when an index is created. constant_keyword fields stay out too
-    # (see strip_constant_keyword): re-sending them can 400 the whole request
-    # on a stream that already maps them differently.
+    # applies when an index is created. constant_keyword fields and the data
+    # stream timestamp field stay out too (see mapping_update_body): re-sending
+    # them can 400 the whole request on a stream that already maps them
+    # differently.
     mapping_update = {
-        "properties": strip_constant_keyword(mappings["template"]["mappings"]["properties"])
+        "properties": mapping_update_body(mappings["template"]["mappings"]["properties"])
     }
     outputs = {
         PIPELINE_JSON: json.dumps(pipeline, indent=2) + "\n",

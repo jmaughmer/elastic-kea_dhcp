@@ -96,7 +96,7 @@ See [docs/manual-install.md](docs/manual-install.md) for the Custom Logs integra
 
 ## Fields
 
-Standard ECS fields are filled where they apply: `@timestamp`, `log.level`, `log.logger`, `process.name`/`pid`/`thread.id`, `service.name`/`version`, `event.code` (the Kea message ID), `event.action`, `event.category`, `event.type`, `event.outcome`, `event.reason`, `client.mac` (ECS form, `08-00-2B-02-3F-4E`), `client.ip`, `client.hostname`, `client.identifier` (the client's MAC, or its DHCPv6 DUID when Kea logs no hardware address), `source.*`, `destination.*`, `observer.ingress/egress.interface.name`, `network.protocol`, `user.name` (the API user), `related.ip`, `related.user`.
+Standard ECS fields are filled where they apply: `@timestamp`, `log.level`, `log.logger`, `process.name`/`pid`/`thread.id`, `service.name`/`version`, `event.code` (the Kea message ID), `event.action`, `event.category`, `event.type`, `event.outcome`, `event.reason`, `client.mac` (ECS form, `08-00-2B-02-3F-4E`), `client.ip`, `client.hostname`, `client.identifier` (the client's MAC, or its DHCPv6 DUID when Kea logs no hardware address), `client.ids` (every identifier an event carries for the client — its MAC in both notations, its DUID and its address), `source.*`, `destination.*`, `observer.ingress/egress.interface.name`, `network.protocol`, `user.name` (the API user), `related.ip`, `related.user`.
 
 `network.protocol` is `dhcp`, `dhcpv6` or `dns` for the activity of the DHCP and DDNS servers, and `http` for control API requests. `network.type` is `ipv4` or `ipv6` for the DHCP servers' own traffic. Command, HA and hook-management messages have no network fields.
 

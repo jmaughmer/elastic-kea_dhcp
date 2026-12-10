@@ -13,7 +13,10 @@ template matches, with a Fleet-style stand-in template on top, and verifies
 every sample parses and kea.lease.address maps as ip. Finally it replays
 the mapping-update request against a stream whose backing index already
 maps event.dataset as a valued constant_keyword — the state Fleet's
-dataset templates leave behind — which the request must tolerate.
+dataset templates leave behind — which the request must tolerate. It
+replays the request once more against a stream with Fleet's
+index.mapping.ignore_malformed setting, where a body mapping @timestamp
+is rejected; the request must leave the field out.
 """
 import json
 import os
@@ -29,6 +32,7 @@ CONSOLE = ROOT / "elasticsearch/dev_tools/install-fleet.txt"
 STREAM = "logs-kea.dhcp-fleettest"
 CONFLICT_STREAM = "logs-kea.dhcp-conflicttest"
 CONFLICT_TEMPLATE = "logs-kea.dhcp-conflicttest"
+TIMESTAMP_STREAM = "logs-kea.dhcp-ignoremalformedtest"
 REQUEST = re.compile(r"^(GET|PUT|POST|DELETE) (\S+)$")
 
 
@@ -89,6 +93,7 @@ def main():
     print(f"ok   indexed {len(messages)} events Fleet-style into {STREAM}")
 
     conflict_check(reqs)
+    timestamp_check(reqs)
 
 
 def field_param(stream, field, param):
@@ -152,6 +157,62 @@ def conflict_check(reqs):
         print(f"ok   request 4 applied to {CONFLICT_STREAM} with a valued constant_keyword in place")
     finally:
         for path in (f"/_data_stream/{CONFLICT_STREAM}", "/_index_template/" + CONFLICT_TEMPLATE):
+            try:
+                es("DELETE", path)
+            except ESError:
+                pass
+
+
+def timestamp_check(reqs):
+    """Replay the mapping-update request against a Fleet-style stream.
+
+    Fleet maps logs data streams with index.mapping.ignore_malformed set to
+    true, and a data stream's timestamp field cannot have ignore_malformed:
+    a body that maps @timestamp without an explicit ignore_malformed false
+    has the field parsed with the setting's true default, and the data
+    stream timestamp validation rejects the whole request ("data stream
+    timestamp field [@timestamp] has disallowed [ignore_malformed]
+    attribute specified"), so no field in it applies at all. The request 4
+    body must leave @timestamp out; every backing index already maps it.
+    """
+    es("PUT", "/_index_template/" + TIMESTAMP_STREAM, {
+        "index_patterns": [TIMESTAMP_STREAM],
+        "data_stream": {},
+        "priority": 500,
+        "template": {
+            "settings": {"index.mapping.ignore_malformed": True},
+            "mappings": {"properties": {"@timestamp": {"type": "date"}}},
+        },
+    })
+    try:
+        es("POST", "/_data_stream/" + TIMESTAMP_STREAM)
+
+        # The body an older install-fleet.txt sent: @timestamp mapped bare,
+        # with a new field alongside. It must still be rejected — that 400 is
+        # the bug, and the rejection drops the new field with it.
+        legacy = {"properties": {
+            "@timestamp": {"type": "date"},
+            "client": {"properties": {"ids": {"type": "keyword"}}},
+        }}
+        try:
+            es("PUT", f"/{TIMESTAMP_STREAM}/_mapping", legacy)
+        except ESError as e:
+            if "disallowed [ignore_malformed]" not in str(e):
+                raise
+            print("ok   legacy body with bare @timestamp still rejected")
+        else:
+            sys.exit(f"FAIL legacy body was accepted on {TIMESTAMP_STREAM}; "
+                     "the regression no longer reproduces")
+
+        # The real request 4 from the console file must now apply.
+        method, path, body = next(r for r in reqs if r[0] == "PUT" and "/_mapping" in r[1])
+        es(method, path, body)
+        types = field_param(TIMESTAMP_STREAM, "client.ids", "type")
+        if types != {"keyword"}:
+            sys.exit(f"FAIL request 4 left client.ids mapped as {types}")
+        print(f"ok   request 4 applied to {TIMESTAMP_STREAM} with index.mapping.ignore_malformed true")
+    finally:
+        for path in (f"/_data_stream/{TIMESTAMP_STREAM}", f"/_index_template/{TIMESTAMP_STREAM}"):
             try:
                 es("DELETE", path)
             except ESError:
